@@ -4,5 +4,4 @@ function notFoundHandler(req, res, next) {
     message: `No route matches ${req.method} ${req.originalUrl}`,
   });
 }
-
 module.exports = notFoundHandler;
