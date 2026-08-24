@@ -36,6 +36,14 @@ Object.keys(db).forEach(modelName => {
     db[modelName].associate(db);
   }
 });
+sequelize
+  .authenticate()
+  .then(() => {
+    console.log("Successfully connected to the database");
+  })
+  .catch((err) => {
+    console.log("Error connecting to the database", err);
+  });
 
 db.sequelize = sequelize;
 db.Sequelize = Sequelize;
