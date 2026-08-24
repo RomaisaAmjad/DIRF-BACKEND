@@ -1,6 +1,7 @@
-const express = require('express');
-const router = express.Router();
-
-// TODO: mount other feature routers here as they're built
-
+const Router = require("express");
+const authRoutes = require('./auth.route');
+const consentRoutes = require('./consent.route');
+const router = Router();
+router.use("/auth", authRoutes);
+router.use("/consent", consentRoutes);
 module.exports = router;

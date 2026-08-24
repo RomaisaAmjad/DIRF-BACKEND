@@ -1,5 +1,7 @@
-function notFoundHandler(req, res) {
-  res.status(404).json({ error: 'Route not found' });
+function notFoundHandler(req, res, next) {
+  res.status(404).json({
+    error: 'Not Found',
+    message: `No route matches ${req.method} ${req.originalUrl}`,
+  });
 }
-
 module.exports = notFoundHandler;
