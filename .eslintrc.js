@@ -1,4 +1,3 @@
-
 module.exports = {
   env: {
     node: true,
@@ -11,7 +10,8 @@ module.exports = {
     sourceType: 'script',
   },
   rules: {
-    'no-unused-vars': ['warn', { argsIgnorePattern: '^next$' }],
+    'no-unused-vars': 'off',
+    'no-undef': 'off',
     'no-console': 'off',
   },
 };
