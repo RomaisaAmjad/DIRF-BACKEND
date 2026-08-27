@@ -1,5 +1,5 @@
 const { ConsentRecord } = require('../database/models');
-const { createAuditLog } = require('./auditLogService');
+const { createAuditLog } = require('./audit-log.service');
 
 async function createConsent(values, actor) {
   const record = await ConsentRecord.create(values, actorOptions(actor));
