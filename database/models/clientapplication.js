@@ -1,0 +1,35 @@
+'use strict';
+const {
+  Model
+} = require('sequelize');
+module.exports = (sequelize, DataTypes) => {
+  class ClientApplication extends Model {
+    /**
+     * Helper method for defining associations.
+     * This method is not a part of Sequelize lifecycle.
+     * The `models/index` file will call this method automatically.
+     */
+    static associate(models) {
+      // ClientApplication associations are defined by referencing models from consumers.
+    }
+  }
+  ClientApplication.init({
+    appKey: { type: DataTypes.STRING, allowNull: false, unique: true },
+    name: { type: DataTypes.STRING, allowNull: false },
+    apiKey: { type: DataTypes.STRING, allowNull: false, unique: true },
+    apiSecretHash: { type: DataTypes.STRING, allowNull: true },
+    isActive: { type: DataTypes.BOOLEAN, defaultValue: true }
+  }, {
+    sequelize,
+    modelName: 'ClientApplication',
+    hooks: {
+      beforeCreate: async (application) => {
+        if (application.apiSecretHash) {
+          const { hash } = require('../../utils/password');
+          application.apiSecretHash = await hash(application.apiSecretHash);
+        }
+      },
+    },
+  });
+  return ClientApplication;
+};

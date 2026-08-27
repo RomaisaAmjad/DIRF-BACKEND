@@ -1,0 +1,26 @@
+'use strict';
+const {
+  Model
+} = require('sequelize');
+module.exports = (sequelize, DataTypes) => {
+  class IdentitySubject extends Model {
+    /**
+     * Helper method for defining associations.
+     * This method is not a part of Sequelize lifecycle.
+     * The `models/index` file will call this method automatically.
+     */
+    static associate(models) {
+      IdentitySubject.belongsTo(models.User, { foreignKey: 'userId' });
+      IdentitySubject.hasMany(models.ConsentRecord, { foreignKey: 'subjectId' });
+    }
+  }
+  IdentitySubject.init({
+    externalRef: { type: DataTypes.STRING, allowNull: false, unique: true },
+    displayName: { type: DataTypes.STRING, allowNull: true },
+    userId: { type: DataTypes.UUID, allowNull: true }
+  }, {
+    sequelize,
+    modelName: 'IdentitySubject',
+  });
+  return IdentitySubject;
+};
