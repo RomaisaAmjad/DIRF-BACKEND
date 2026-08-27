@@ -1,8 +1,9 @@
 const express = require('express');
 const router = express.Router();
+const authenticateClientApp = require('../middlewares/authenticateClientApp');
+const { create, revoke } = require('../controllers/consentController');
 
-router.get('/consent', (req, res) => {
-  res.json({ message: 'Consent route' });
-});
+router.post('/', authenticateClientApp, create);
+router.patch('/:id/revoke', authenticateClientApp, revoke);
 
 module.exports = router;
