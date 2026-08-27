@@ -15,6 +15,7 @@ module.exports = (sequelize, DataTypes) => {
     }
   }
   ConsentRecord.init({
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     subjectId: { type: DataTypes.UUID, allowNull: false },
     requestingAppId: { type: DataTypes.UUID, allowNull: false },
     scope: { type: DataTypes.ENUM('voice_clone', 'face_clone', 'behavioral_model', 'training_use', 'commercial_use', 'export'), allowNull: false },

@@ -14,6 +14,7 @@ module.exports = (sequelize, DataTypes) => {
     }
   }
   DataAccessLog.init({
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     tableName: { type: DataTypes.STRING, allowNull: false },
     recordId: DataTypes.UUID,
     operation: { type: DataTypes.ENUM('SELECT', 'INSERT', 'UPDATE', 'DELETE'), allowNull: false },

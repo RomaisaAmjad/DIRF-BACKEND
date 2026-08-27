@@ -14,6 +14,7 @@ module.exports = (sequelize, DataTypes) => {
     }
   }
   ClientApplication.init({
+    id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     appKey: { type: DataTypes.STRING, allowNull: false, unique: true },
     name: { type: DataTypes.STRING, allowNull: false },
     apiKey: { type: DataTypes.STRING, allowNull: false, unique: true },
