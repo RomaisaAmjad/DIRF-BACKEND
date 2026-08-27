@@ -13,6 +13,9 @@ function verifyChain(logs) {
     // Recompute what this entry's hash SHOULD be, from its stored data
     const expectedHash = computeEntryHash({
       action: entry.action,
+      entityType: entry.entityType,
+      entityId: entry.entityId,
+      actorType: entry.actorType,
       actorId: entry.actorId,
       details: entry.details,
       previousHash: entry.previousHash,
