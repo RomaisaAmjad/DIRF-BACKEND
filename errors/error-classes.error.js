@@ -48,13 +48,30 @@ class UserExistsError extends BaseError {
     }
 }
 
+const AppError = BaseError;
+
+class InternalServerError extends BaseError {
+    constructor(message = 'Internal server error') {
+        super(message, 'InternalServerError', 500);
+    }
+}
+
+class ForbiddenError extends BaseError {
+    constructor(message = 'Forbidden') {
+        super(message, 'ForbiddenError', 403);
+    }
+}
+
 module.exports = {
     BaseError,
+    AppError,
     DatabaseConnectionError,
     ValidationError,
     AuthenticationError,
     NotFoundError,
     DuplicateEntryError,
     UnauthorizedError,
-    UserExistsError
+    UserExistsError,
+    InternalServerError,
+    ForbiddenError
 };
