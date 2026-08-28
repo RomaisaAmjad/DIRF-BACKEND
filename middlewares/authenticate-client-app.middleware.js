@@ -1,5 +1,5 @@
 const { ClientApplication } = require('../database/models');
-const { compare } = require('../utils/password');
+const { comparePassword } = require('../utils/hash-password.util');
 
 module.exports = async function authenticateClientApp(req, res, next) {
   try {
@@ -8,7 +8,7 @@ module.exports = async function authenticateClientApp(req, res, next) {
     if (!apiKey || !apiSecret) return res.status(401).json({ error: 'Unauthorized' });
     const application = await ClientApplication.findOne({ where: { apiKey } });
     if (!application || !application.isActive || !application.apiSecretHash
-      || !(await compare(apiSecret, application.apiSecretHash))) {
+      || !(await comparePassword(apiSecret, application.apiSecretHash))) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
     req.actor = { type: 'client_app', id: application.id };

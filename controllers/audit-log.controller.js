@@ -1,64 +1,32 @@
-const db = require('../database/models');
-const { computeEntryHash } = require('../utils/hashChain');
+const asyncHandler = require('../middlewares/async-handler.middleware');
+const { getVerifiedAuditLogs, createAuditLog } = require('../services/audit-log.service');
+const { HTTP_STATUSES } = require('../enums/http-status.enum');
 
 /**
- * Walks the audit log in order and verifies every hash link.
- * Returns { valid: true } if the whole chain is intact,
- * or { valid: false, brokenAtId: <id> } pointing to the first broken entry.
+ * GET /api/audit-log
+ * Returns all audit log entries and whether the hash chain is intact.
  */
-function verifyChain(logs) {
-  for (let i = 0; i < logs.length; i++) {
-    const entry = logs[i];
+const getAuditLogs = asyncHandler(async (req, res) => {
+  const result = await getVerifiedAuditLogs();
 
-    // Recompute what this entry's hash SHOULD be, from its stored data
-    const expectedHash = computeEntryHash({
-      action: entry.action,
-      entityType: entry.entityType,
-      entityId: entry.entityId,
-      actorType: entry.actorType,
-      actorId: entry.actorId,
-      details: entry.details,
-      previousHash: entry.previousHash,
-    });
+  res.status(HTTP_STATUSES.OK).json({
+    count: result.entries.length,
+    chainValid: result.chainValid,
+    ...(!result.chainValid && {
+      brokenAtId: result.brokenAtId,
+      reason: result.reason,
+    }),
+    logs: result.entries,
+  });
+});
 
-    // Check 1: does the stored hash match what we'd expect from this entry's own data?
-    if (expectedHash !== entry.hash) {
-      return { valid: false, brokenAtId: entry.id, reason: 'Entry data does not match its own hash' };
-    }
+/**
+ * POST /api/audit-log
+ * Creates a new audit log entry.
+ */
+const postAuditLog = asyncHandler(async (req, res) => {
+  const entry = await createAuditLog(req.body);
+  res.status(HTTP_STATUSES.CREATED).json(entry);
+});
 
-    // Check 2: does this entry's previousHash actually match the entry before it?
-    if (i > 0) {
-      const prevEntry = logs[i - 1];
-      if (entry.previousHash !== prevEntry.hash) {
-        return { valid: false, brokenAtId: entry.id, reason: 'previousHash does not match prior entry' };
-      }
-    }
-  }
-
-  return { valid: true };
-}
-
-async function getAuditLogs(req, res) {
-  try {
-    const logs = await db.AuditLog.findAll({
-      order: [['id', 'ASC']],
-    });
-
-    const verification = verifyChain(logs);
-
-    res.status(200).json({
-      count: logs.length,
-      chainValid: verification.valid,
-      ...(!verification.valid && {
-        brokenAtId: verification.brokenAtId,
-        reason: verification.reason,
-      }),
-      logs,
-    });
-  } catch (err) {
-    console.error('Failed to fetch audit logs:', err);
-    res.status(500).json({ error: 'Failed to fetch audit logs' });
-  }
-}
-
-module.exports = { getAuditLogs };
+module.exports = { getAuditLogs, postAuditLog };

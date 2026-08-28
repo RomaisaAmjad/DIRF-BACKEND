@@ -1,4 +1,4 @@
-const { createConsent, revokeConsent } = require('../services/consentService');
+const { createConsent, revokeConsent } = require('../services/user-consent.service');
 
 async function create(req, res, next) {
   try {

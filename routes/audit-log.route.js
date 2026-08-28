@@ -1,7 +1,8 @@
 const express = require('express');
 const router = express.Router();
-const { getAuditLogs } = require('../controllers/audit-log.controller');
+const { getAuditLogs, postAuditLog } = require('../controllers/audit-log.controller');
 
 router.get('/', getAuditLogs);
+router.post('/', postAuditLog);
 
 module.exports = router;
