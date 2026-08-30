@@ -1,5 +1,5 @@
 const { User } = require('../database/models');
-const { compare } = require('../utils/password');
+const { comparePassword } = require('../utils/hash-password.util');
 const { signLoginToken } = require('../utils/auth-jwt.util');
 const { UserExistsError, AuthenticationError } = require('../errors/error-classes.error');
 
@@ -35,7 +35,7 @@ async function loginUser({ email, password }) {
     throw new AuthenticationError('Invalid email or password');
   }
 
-  const passwordMatches = await compare(password, user.passwordHash);
+  const passwordMatches = await comparePassword(password, user.passwordHash);
   if (!passwordMatches) {
     throw new AuthenticationError('Invalid email or password');
   }
