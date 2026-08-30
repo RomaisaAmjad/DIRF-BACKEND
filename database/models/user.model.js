@@ -25,8 +25,8 @@ module.exports = (sequelize, DataTypes) => {
     modelName: 'User',
     hooks: {
       beforeCreate: async (user) => {
-        const { hash } = require('../../utils/password');
-        user.passwordHash = await hash(user.passwordHash);
+        const { hashPassword } = require('../../utils/hash-password.util');
+        user.passwordHash = await hashPassword(user.passwordHash);
       },
     },
   });
