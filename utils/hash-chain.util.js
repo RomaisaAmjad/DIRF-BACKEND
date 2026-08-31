@@ -10,4 +10,38 @@ function computeEntryHash({ action, entityType = null, entityId = null, actorTyp
   return crypto.createHash('sha256').update(payload).digest('hex');
 }
 
-module.exports = { computeEntryHash };
+/**
+ * Walks the audit log in order and verifies every hash link.
+ * Returns { valid: true } if the whole chain is intact,
+ * or { valid: false, brokenAtId: <id>, reason: <string> } otherwise.
+ */
+function verifyChain(logs) {
+  for (let i = 0; i < logs.length; i++) {
+    const entry = logs[i];
+
+    const expectedHash = computeEntryHash({
+      action: entry.action,
+      entityType: entry.entityType,
+      entityId: entry.entityId,
+      actorType: entry.actorType,
+      actorId: entry.actorId,
+      details: entry.details,
+      previousHash: entry.previousHash,
+    });
+
+    if (expectedHash !== entry.hash) {
+      return { valid: false, brokenAtId: entry.id, reason: 'Entry data does not match its own hash' };
+    }
+
+    if (i > 0) {
+      const prevEntry = logs[i - 1];
+      if (entry.previousHash !== prevEntry.hash) {
+        return { valid: false, brokenAtId: entry.id, reason: 'previousHash does not match prior entry' };
+      }
+    }
+  }
+
+  return { valid: true };
+}
+
+module.exports = { computeEntryHash, verifyChain };

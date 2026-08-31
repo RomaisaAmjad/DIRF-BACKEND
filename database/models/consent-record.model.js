@@ -17,16 +17,25 @@ module.exports = (sequelize, DataTypes) => {
   ConsentRecord.init({
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     subjectId: { type: DataTypes.UUID, allowNull: false },
-    requestingAppId: { type: DataTypes.UUID, allowNull: false },
-    scope: { type: DataTypes.ENUM('voice_clone', 'face_clone', 'behavioral_model', 'training_use', 'commercial_use', 'export'), allowNull: false },
-    status: { type: DataTypes.ENUM('pending', 'granted', 'denied', 'revoked', 'expired'), defaultValue: 'pending' },
-    grantedAt: DataTypes.DATE,
-    expiresAt: DataTypes.DATE,
-    revokedAt: DataTypes.DATE,
+    // requestingAppId is optional for user-driven consent (nullable)
+    requestingAppId: { type: DataTypes.UUID, allowNull: true },
+    // --- Permission flags (individual boolean toggles) ---
+    allowVoiceVerification: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    allowAiTraining: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    allowCommercialUse: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    // --- Status: 'granted' | 'revoked' | 'expired', default 'revoked' ---
+    status: {
+      type: DataTypes.ENUM('granted', 'revoked', 'expired'),
+      allowNull: false,
+      defaultValue: 'revoked',
+    },
+    grantedAt: { type: DataTypes.DATE, allowNull: true },
+    expiresAt: { type: DataTypes.DATE, allowNull: true },
+    revokedAt: { type: DataTypes.DATE, allowNull: true },
     jwtJti: { type: DataTypes.STRING, unique: true, allowNull: true },
-    jwtToken: DataTypes.TEXT,
+    jwtToken: { type: DataTypes.TEXT, allowNull: true },
     consentVersion: { type: DataTypes.INTEGER, defaultValue: 1 },
-    metadata: { type: DataTypes.JSONB, defaultValue: {} }
+    metadata: { type: DataTypes.JSONB, defaultValue: {} },
   }, {
     sequelize,
     modelName: 'ConsentRecord',
