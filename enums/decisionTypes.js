@@ -1,0 +1,22 @@
+const DECISION_TYPES = {
+    ALLOW: 'ALLOW',
+    DENY: 'DENY',
+    BORDERLINE: 'BORDERLINE'
+};
+
+const SEVERITY_RULES = {
+    [DECISION_TYPES.DENY]: 'CRITICAL',
+    [DECISION_TYPES.BORDERLINE]: 'HIGH',
+    [DECISION_TYPES.ALLOW]: null // Routine ALLOW does NOT trigger an alert
+};
+
+const SEVERITY_LEVELS = {
+    HIGH: 'HIGH',
+    CRITICAL: 'CRITICAL'
+};
+
+module.exports = {
+    DECISION_TYPES,
+    SEVERITY_RULES,
+    SEVERITY_LEVELS
+};
