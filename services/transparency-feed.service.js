@@ -1,10 +1,7 @@
-const { TransparencyFeed } = require('../database/models');
+const { TransparencyFeed, IdentitySubject } = require('../database/models');
 
 /**
  * Records a new event into the transparency feed.
- * In production, this will be called by Module 2 whenever it makes
- * an ALLOW/DENY/BORDERLINE decision. For now (Module 2 isn't ready),
- * this is exercised with mock/dummy data to unblock schema work.
  */
 async function recordFeedEvent({
   subjectId,
@@ -47,6 +44,18 @@ async function getFeedForSubject(subjectId) {
 }
 
 /**
+ * Given a logged-in user's ID, finds their IdentitySubject and
+ * returns their feed. Returns null if the user has no
+ * IdentitySubject record yet.
+ */
+async function getFeedForUser(userId) {
+  const subject = await IdentitySubject.findOne({ where: { userId } });
+  if (!subject) return null;
+
+  return getFeedForSubject(subject.id);
+}
+
+/**
  * Marks a single feed entry as read.
  */
 async function markAsRead(id) {
@@ -58,4 +67,4 @@ async function markAsRead(id) {
   return entry;
 }
 
-module.exports = { recordFeedEvent, getFeedForSubject, markAsRead };
+module.exports = { recordFeedEvent, getFeedForSubject, getFeedForUser, markAsRead };
