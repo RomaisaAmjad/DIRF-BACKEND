@@ -5,25 +5,40 @@ const { NotFoundError } = require('../errors/error-classes.error');
 
 /**
  * GET /api/transparency-feed
- * Returns the logged-in user's full transparency feed.
+ * Query params (all optional):
+ *   unreadOnly=true    -> only unread entries
+ *   decision=DENY      -> filter by decision (ALLOW | DENY | BORDERLINE)
+ *   page=1             -> page number (default 1)
+ *   pageSize=20         -> entries per page (default 20)
  */
 const getMyFeed = asyncHandler(async (req, res) => {
-  const feed = await getFeedForUser(req.actor.id);
+  const { unreadOnly, decision, page, pageSize } = req.query;
 
-  if (feed === null) {
+  const options = {
+    unreadOnly: unreadOnly === 'true',
+    decision: decision || null,
+    page: page ? parseInt(page, 10) : 1,
+    pageSize: pageSize ? parseInt(pageSize, 10) : 20,
+  };
+
+  const result = await getFeedForUser(req.actor.id, options);
+
+  if (result === null) {
     throw new NotFoundError('Identity subject for this user');
   }
 
   res.status(HTTP_STATUSES.OK).json({
-    count: feed.length,
-    unreadCount: feed.filter((e) => !e.isRead).length,
-    entries: feed,
+    total: result.total,
+    page: result.page,
+    pageSize: result.pageSize,
+    totalPages: result.totalPages,
+    unreadCount: result.entries.filter((e) => !e.isRead).length,
+    entries: result.entries,
   });
 });
 
 /**
  * PATCH /api/transparency-feed/:id/read
- * Marks one feed entry as read.
  */
 const markEntryAsRead = asyncHandler(async (req, res) => {
   const entry = await markAsRead(req.params.id);
