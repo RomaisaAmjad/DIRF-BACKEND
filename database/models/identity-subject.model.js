@@ -18,7 +18,8 @@ module.exports = (sequelize, DataTypes) => {
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     externalRef: { type: DataTypes.STRING, allowNull: false, unique: true },
     displayName: { type: DataTypes.STRING, allowNull: true },
-    userId: { type: DataTypes.UUID, allowNull: true }
+    userId: { type: DataTypes.UUID, allowNull: true },
+    dataCapturedAt: { type: DataTypes.DATE, allowNull: true },
   }, {
     sequelize,
     modelName: 'IdentitySubject',
