@@ -62,6 +62,13 @@ class ForbiddenError extends BaseError {
     }
 }
 
+class TrainingNotAuthorizedError extends BaseError {
+    constructor(reasonCode) {
+        super(`Training not authorized: ${reasonCode}`, 'TrainingNotAuthorizedError', 403);
+        this.code = reasonCode;
+    }
+}
+
 module.exports = {
     BaseError,
     AppError,
@@ -73,5 +80,6 @@ module.exports = {
     UnauthorizedError,
     UserExistsError,
     InternalServerError,
-    ForbiddenError
+    ForbiddenError,
+    TrainingNotAuthorizedError
 };

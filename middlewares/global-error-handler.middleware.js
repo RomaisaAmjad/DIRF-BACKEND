@@ -1,5 +1,13 @@
-const { AppError, ValidationError, NotFoundError, InternalServerError, UnauthorizedError, ForbiddenError } = require('../errors/error-classes.error');
+const { AppError, ValidationError, NotFoundError, InternalServerError, UnauthorizedError, ForbiddenError, TrainingNotAuthorizedError } = require('../errors/error-classes.error');
 const errorHandler = (err, req, res, next) => {
+  if (err instanceof TrainingNotAuthorizedError) {
+    return res.status(403).json({
+      error: err.message,
+      code: err.code,
+      status: 403,
+    });
+  }
+
   let error = { ...err };
   error.message = err.message;
 
