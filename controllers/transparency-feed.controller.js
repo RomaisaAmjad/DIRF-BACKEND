@@ -1,15 +1,12 @@
 const asyncHandler = require('../middlewares/async-handler.middleware');
-const { getFeedForUser, markAsRead } = require('../services/transparency-feed.service');
+const { getFeedForUser, getFeedSummaryForUser, markAsRead } = require('../services/transparency-feed.service');
 const { HTTP_STATUSES } = require('../enums/http-status.enum');
 const { NotFoundError } = require('../errors/error-classes.error');
 
 /**
  * GET /api/transparency-feed
  * Query params (all optional):
- *   unreadOnly=true    -> only unread entries
- *   decision=DENY      -> filter by decision (ALLOW | DENY | BORDERLINE)
- *   page=1             -> page number (default 1)
- *   pageSize=20         -> entries per page (default 20)
+ *   unreadOnly=true, decision=DENY, page=1, pageSize=20
  */
 const getMyFeed = asyncHandler(async (req, res) => {
   const { unreadOnly, decision, page, pageSize } = req.query;
@@ -32,9 +29,23 @@ const getMyFeed = asyncHandler(async (req, res) => {
     page: result.page,
     pageSize: result.pageSize,
     totalPages: result.totalPages,
-    unreadCount: result.entries.filter((e) => !e.isRead).length,
     entries: result.entries,
   });
+});
+
+/**
+ * GET /api/transparency-feed/summary
+ * Lightweight counts for dashboard widgets — total, unread, and a
+ * breakdown by decision type. Doesn't return the entries themselves.
+ */
+const getMyFeedSummary = asyncHandler(async (req, res) => {
+  const summary = await getFeedSummaryForUser(req.actor.id);
+
+  if (summary === null) {
+    throw new NotFoundError('Identity subject for this user');
+  }
+
+  res.status(HTTP_STATUSES.OK).json(summary);
 });
 
 /**
@@ -50,4 +61,4 @@ const markEntryAsRead = asyncHandler(async (req, res) => {
   res.status(HTTP_STATUSES.OK).json(entry);
 });
 
-module.exports = { getMyFeed, markEntryAsRead };
+module.exports = { getMyFeed, getMyFeedSummary, markEntryAsRead };
