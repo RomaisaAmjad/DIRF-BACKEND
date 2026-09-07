@@ -1,6 +1,16 @@
 const { TransparencyFeed, IdentitySubject } = require('../database/models');
 
 /**
+ * Human-readable labels for each decision type — used to make the
+ * feed frontend-friendly, per Module 12's UI-facing API requirement.
+ */
+const DECISION_LABELS = {
+  ALLOW: 'Verified successfully',
+  DENY: 'Verification denied',
+  BORDERLINE: 'Verification uncertain — under review',
+};
+
+/**
  * Records a new event into the transparency feed.
  */
 async function recordFeedEvent({
@@ -32,14 +42,21 @@ async function recordFeedEvent({
 }
 
 /**
+ * Adds a human-readable `label` field to a feed entry, without
+ * mutating the original Sequelize instance.
+ */
+function withLabel(entry) {
+  const plain = entry.toJSON ? entry.toJSON() : entry;
+  return {
+    ...plain,
+    label: DECISION_LABELS[plain.decision] || plain.decision,
+  };
+}
+
+/**
  * Fetches a subject's transparency feed, newest first, with
- * optional filtering and pagination.
- *
- * options:
- *   unreadOnly  - boolean, only return entries where isRead is false
- *   decision    - string ('ALLOW' | 'DENY' | 'BORDERLINE'), filter by decision
- *   page        - 1-based page number (default 1)
- *   pageSize    - entries per page (default 20)
+ * optional filtering and pagination. Each entry includes a
+ * human-readable `label` for frontend display.
  */
 async function getFeedForSubject(subjectId, options = {}) {
   const { unreadOnly = false, decision = null, page = 1, pageSize = 20 } = options;
@@ -58,7 +75,7 @@ async function getFeedForSubject(subjectId, options = {}) {
   });
 
   return {
-    entries: rows,
+    entries: rows.map(withLabel),
     total: count,
     page,
     pageSize,
@@ -79,6 +96,42 @@ async function getFeedForUser(userId, options = {}) {
 }
 
 /**
+ * Lightweight summary for a subject's feed — total count, unread
+ * count, and a breakdown by decision type. Meant for dashboard
+ * badges/widgets that shouldn't need to fetch the full feed.
+ */
+async function getFeedSummaryForSubject(subjectId) {
+  const [total, unread, allowCount, denyCount, borderlineCount] = await Promise.all([
+    TransparencyFeed.count({ where: { subjectId } }),
+    TransparencyFeed.count({ where: { subjectId, isRead: false } }),
+    TransparencyFeed.count({ where: { subjectId, decision: 'ALLOW' } }),
+    TransparencyFeed.count({ where: { subjectId, decision: 'DENY' } }),
+    TransparencyFeed.count({ where: { subjectId, decision: 'BORDERLINE' } }),
+  ]);
+
+  return {
+    total,
+    unreadCount: unread,
+    byDecision: {
+      ALLOW: allowCount,
+      DENY: denyCount,
+      BORDERLINE: borderlineCount,
+    },
+  };
+}
+
+/**
+ * Same as getFeedSummaryForSubject, but resolved from a logged-in
+ * user's ID via their IdentitySubject.
+ */
+async function getFeedSummaryForUser(userId) {
+  const subject = await IdentitySubject.findOne({ where: { userId } });
+  if (!subject) return null;
+
+  return getFeedSummaryForSubject(subject.id);
+}
+
+/**
  * Marks a single feed entry as read.
  */
 async function markAsRead(id) {
@@ -87,7 +140,14 @@ async function markAsRead(id) {
 
   entry.isRead = true;
   await entry.save();
-  return entry;
+  return withLabel(entry);
 }
 
-module.exports = { recordFeedEvent, getFeedForSubject, getFeedForUser, markAsRead };
+module.exports = {
+  recordFeedEvent,
+  getFeedForSubject,
+  getFeedForUser,
+  getFeedSummaryForSubject,
+  getFeedSummaryForUser,
+  markAsRead,
+};
