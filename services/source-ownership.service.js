@@ -68,6 +68,8 @@ async function redactSourceOwnershipTag(id, fields, actor) {
   return tag;
 }
 
+const MAX_CHAIN_DEPTH = 50;
+
 async function getOwnershipChainForSubject(subjectId) {
   const latestTag = await SourceOwnershipTag.findOne({
     where: { subjectId },
@@ -80,7 +82,9 @@ async function getOwnershipChainForSubject(subjectId) {
   const seenTagIds = new Set();
   let currentTag = latestTag;
 
-  while (currentTag && !seenTagIds.has(currentTag.id)) {
+  // Walk parentTagId back to the root.
+  // Terminate if cycle detected or if chain depth reaches MAX_CHAIN_DEPTH (truncate partial chain).
+  while (currentTag && !seenTagIds.has(currentTag.id) && chain.length < MAX_CHAIN_DEPTH) {
     chain.push(currentTag);
     seenTagIds.add(currentTag.id);
 
@@ -91,8 +95,56 @@ async function getOwnershipChainForSubject(subjectId) {
   return chain;
 }
 
+async function buildProvenanceSummary(subjectId) {
+  if (!subjectId) return null;
+
+  const chain = await getOwnershipChainForSubject(subjectId);
+  if (!chain || chain.length === 0) {
+    return { status: 'no_source_tags', chain: [] };
+  }
+
+  // chain[0] is the newest/most recent tag
+  const latestTag = chain[0];
+  const latestRedacted = latestTag.status === 'redacted' && Array.isArray(latestTag.redactedFields)
+    ? latestTag.redactedFields
+    : [];
+
+  const provenance = {};
+  if (!latestRedacted.includes('ownerDisplayName') && latestTag.ownerDisplayName !== undefined) {
+    provenance.ownerDisplayName = latestTag.ownerDisplayName;
+  }
+  if (!latestRedacted.includes('ownerOrg') && latestTag.ownerOrg !== undefined) {
+    provenance.ownerOrg = latestTag.ownerOrg;
+  }
+  if (!latestRedacted.includes('sourceType') && latestTag.sourceType !== undefined) {
+    provenance.sourceType = latestTag.sourceType;
+  }
+  if (!latestRedacted.includes('capturedAt') && latestTag.capturedAt !== undefined) {
+    provenance.capturedAt = latestTag.capturedAt;
+  }
+
+  provenance.chain = chain.map((tag) => {
+    const tagRedacted = tag.status === 'redacted' && Array.isArray(tag.redactedFields)
+      ? tag.redactedFields
+      : [];
+    const link = {};
+    if (!tagRedacted.includes('sourceType') && tag.sourceType !== undefined) {
+      link.sourceType = tag.sourceType;
+    }
+    if (!tagRedacted.includes('capturedAt') && tag.capturedAt !== undefined) {
+      link.capturedAt = tag.capturedAt;
+    }
+    return link;
+  });
+
+  return provenance;
+}
+
 module.exports = {
   createSourceOwnershipTag,
   redactSourceOwnershipTag,
   getOwnershipChainForSubject,
+  buildProvenanceSummary,
+  MAX_CHAIN_DEPTH,
 };
+

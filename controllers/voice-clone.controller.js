@@ -6,6 +6,7 @@ const { handleCloneDetectionResult } = require('../services/clone-detection-list
 const { createVoiceEmbedding } = require('../services/voice-embedding-client.service');
 const { findClosestVoiceSubject, hasValidVoiceConsent } = require('../services/voice-clone-search.service');
 const { DEFAULT_THRESHOLDS, classifyVoiceDecision } = require('../utils/voice-clone-decision.util');
+const { buildProvenanceSummary } = require('../services/source-ownership.service');
 
 const MODEL_FALLBACK = {
   name: process.env.VOICE_MODEL_NAME || 'speechbrain/spkrec-ecapa-voxceleb',
@@ -48,6 +49,16 @@ const verifyVoiceClone = asyncHandler(async (req, res) => {
     };
   }
 
+  let provenance = null;
+  if (result.subjectId) {
+    try {
+      provenance = await buildProvenanceSummary(result.subjectId);
+    } catch (error) {
+      console.error('[Voice Clone] Failed to build provenance summary:', error.message);
+      provenance = null;
+    }
+  }
+
   const response = {
     requestId,
     subjectId: result.subjectId,
@@ -58,6 +69,7 @@ const verifyVoiceClone = asyncHandler(async (req, res) => {
     thresholds: DEFAULT_THRESHOLDS,
     model: embeddingResult.model || MODEL_FALLBACK,
     processedAt,
+    provenance,
   };
 
   try {
