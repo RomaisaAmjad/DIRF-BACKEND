@@ -26,6 +26,6 @@ client — no transformation needed on your end.
 
 ## What it expects
 
-The exact response shape from your interface doc: `requestId`,
-`subjectId`, `decision`, `similarity`, `confidence`, `model`,
-`processedAt`.
+The exact response shape from your interface: `requestId`,
+`subjectId`, `match`, `decision`, `similarity`, `confidence`,
+`thresholds`, `model`, `processedAt`, `provenance`.
