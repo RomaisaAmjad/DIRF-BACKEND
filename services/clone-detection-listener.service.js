@@ -1,4 +1,5 @@
 const { recordFeedEvent } = require('./transparency-feed.service');
+const { recordSnapshot } = require('./behavioral-memory.service');
 
 /**
  * Takes Module 2's raw response (from POST /api/clone-detection/verify)
@@ -43,6 +44,17 @@ async function handleCloneDetectionResult(module2Response) {
       },
       occurredAt: processedAt ? new Date(processedAt) : new Date(),
     });
+
+    // Module 5: Behavioral Memory Log
+    // Record the similarity reading and compute drift, using the same
+    // fire-and-forget pattern as the Module 12 feed entry above.
+    // We pass the full module2Response so the service has access to
+    // requestId, similarity, decision, model, and processedAt.
+    try {
+      await recordSnapshot(module2Response);
+    } catch (snapshotErr) {
+      console.error('[Module 5] Failed to record behavioral snapshot:', snapshotErr.message);
+    }
 
     return entry;
   } catch (err) {

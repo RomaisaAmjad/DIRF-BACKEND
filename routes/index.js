@@ -11,6 +11,9 @@ const assetRightsRoutes = require('./asset-rights.route');
 
 const transparencyFeedRoutes = require('./transparency-feed.route');
 const voiceCloneRoutes = require('./voice-clone.route');
+// Module 5: Behavioral Memory Log
+const behavioralMemoryRoutes = require('./behavioral-memory.route');
+
 const router = Router();
 router.use("/auth", authRoutes);
 router.use("/consent", consentRoutes);
@@ -21,4 +24,6 @@ router.use("/asset-rights", assetRightsRoutes);
 
 router.use("/transparency-feed", transparencyFeedRoutes);
 router.use("/clone-detection", voiceCloneRoutes);
+// Module 5: Behavioral Memory Log
+router.use("/behavioral-memory", behavioralMemoryRoutes);
 module.exports = router;

@@ -14,6 +14,9 @@ module.exports = (sequelize, DataTypes) => {
       IdentitySubject.belongsTo(models.User, { foreignKey: 'userId' });
       IdentitySubject.hasMany(models.ConsentRecord, { foreignKey: 'subjectId' });
       IdentitySubject.hasMany(models.AssetRightsPolicy, { foreignKey: 'subjectId' });
+      // Module 5: Behavioral Memory Log
+      IdentitySubject.hasMany(models.BehavioralSnapshot, { foreignKey: 'subjectId', as: 'behavioralSnapshots' });
+      IdentitySubject.hasMany(models.DriftHistory, { foreignKey: 'subjectId', as: 'driftHistory' });
     }
   }
   IdentitySubject.init({
