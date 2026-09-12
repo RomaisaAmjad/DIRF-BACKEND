@@ -4,6 +4,7 @@ const consentRoutes = require('./consent.route');
 const auditLogRoutes = require('./audit-log.route');
 
 const trainingRoutes = require('./training.route');
+const sourceOwnershipRoutes = require('./source-ownership.route');
 
 const assetRightsRoutes = require('./asset-rights.route');
 
@@ -14,6 +15,7 @@ router.use("/auth", authRoutes);
 router.use("/consent", consentRoutes);
 router.use("/audit-log", auditLogRoutes);
 router.use("/training", trainingRoutes);
+router.use("/source-tags", sourceOwnershipRoutes);
 router.use("/asset-rights", assetRightsRoutes);
 
 router.use("/transparency-feed", transparencyFeedRoutes);
