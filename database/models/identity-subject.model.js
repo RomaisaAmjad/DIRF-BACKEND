@@ -12,6 +12,7 @@ module.exports = (sequelize, DataTypes) => {
     static associate(models) {
       IdentitySubject.belongsTo(models.User, { foreignKey: 'userId' });
       IdentitySubject.hasMany(models.ConsentRecord, { foreignKey: 'subjectId' });
+      IdentitySubject.hasMany(models.AssetRightsPolicy, { foreignKey: 'subjectId' });
     }
   }
   IdentitySubject.init({
