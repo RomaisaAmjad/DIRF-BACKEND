@@ -10,6 +10,7 @@ const assetRightsRoutes = require('./asset-rights.route');
 
 
 const transparencyFeedRoutes = require('./transparency-feed.route');
+const voiceCloneRoutes = require('./voice-clone.route');
 const router = Router();
 router.use("/auth", authRoutes);
 router.use("/consent", consentRoutes);
@@ -19,4 +20,5 @@ router.use("/source-tags", sourceOwnershipRoutes);
 router.use("/asset-rights", assetRightsRoutes);
 
 router.use("/transparency-feed", transparencyFeedRoutes);
+router.use("/clone-detection", voiceCloneRoutes);
 module.exports = router;
