@@ -2,42 +2,56 @@
 /** @type {import('sequelize-cli').Migration} */
 module.exports = {
   async up(queryInterface, Sequelize) {
-    // 1. Drop the old 'scope' ENUM column
-    await queryInterface.removeColumn('ConsentRecords', 'scope');
+    const tableDesc = await queryInterface.describeTable('ConsentRecords');
+
+    // 1. Drop the old 'scope' ENUM column if it exists
+    if (tableDesc.scope) {
+      await queryInterface.removeColumn('ConsentRecords', 'scope');
+    }
 
     // 2. Make requestingAppId nullable (was NOT NULL before)
-    await queryInterface.changeColumn('ConsentRecords', 'requestingAppId', {
-      type: Sequelize.UUID,
-      allowNull: true,
-      references: { model: 'ClientApplications', key: 'id' },
-      onDelete: 'RESTRICT',
-    });
+    if (tableDesc.requestingAppId && !tableDesc.requestingAppId.allowNull) {
+      await queryInterface.changeColumn('ConsentRecords', 'requestingAppId', {
+        type: Sequelize.UUID,
+        allowNull: true,
+        references: { model: 'ClientApplications', key: 'id' },
+        onDelete: 'RESTRICT',
+      });
+    }
 
     // 3. Drop old status column and its ENUM type, then re-create with narrowed values
-    await queryInterface.removeColumn('ConsentRecords', 'status');
-    await queryInterface.sequelize.query('DROP TYPE IF EXISTS "enum_ConsentRecords_status";');
-    await queryInterface.addColumn('ConsentRecords', 'status', {
-      type: Sequelize.ENUM('granted', 'revoked', 'expired'),
-      allowNull: false,
-      defaultValue: 'revoked',
-    });
+    if (tableDesc.status && tableDesc.status.special && (tableDesc.status.special.includes('pending') || tableDesc.status.special.includes('denied'))) {
+      await queryInterface.removeColumn('ConsentRecords', 'status');
+      await queryInterface.sequelize.query('DROP TYPE IF EXISTS "enum_ConsentRecords_status";');
+      await queryInterface.addColumn('ConsentRecords', 'status', {
+        type: Sequelize.ENUM('granted', 'revoked', 'expired'),
+        allowNull: false,
+        defaultValue: 'revoked',
+      });
+    }
 
-    // 4. Add the three boolean permission flags
-    await queryInterface.addColumn('ConsentRecords', 'allowVoiceVerification', {
-      type: Sequelize.BOOLEAN,
-      allowNull: false,
-      defaultValue: false,
-    });
-    await queryInterface.addColumn('ConsentRecords', 'allowAiTraining', {
-      type: Sequelize.BOOLEAN,
-      allowNull: false,
-      defaultValue: false,
-    });
-    await queryInterface.addColumn('ConsentRecords', 'allowCommercialUse', {
-      type: Sequelize.BOOLEAN,
-      allowNull: false,
-      defaultValue: false,
-    });
+    // 4. Add the three boolean permission flags if they don't already exist
+    if (!tableDesc.allowVoiceVerification) {
+      await queryInterface.addColumn('ConsentRecords', 'allowVoiceVerification', {
+        type: Sequelize.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      });
+    }
+    if (!tableDesc.allowAiTraining) {
+      await queryInterface.addColumn('ConsentRecords', 'allowAiTraining', {
+        type: Sequelize.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      });
+    }
+    if (!tableDesc.allowCommercialUse) {
+      await queryInterface.addColumn('ConsentRecords', 'allowCommercialUse', {
+        type: Sequelize.BOOLEAN,
+        allowNull: false,
+        defaultValue: false,
+      });
+    }
 
     // 5. Add index on status (may already exist — ignore error if so)
     try {
