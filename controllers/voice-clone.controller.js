@@ -7,6 +7,8 @@ const { createVoiceEmbedding } = require('../services/voice-embedding-client.ser
 const { findClosestVoiceSubject, hasValidVoiceConsent } = require('../services/voice-clone-search.service');
 const { DEFAULT_THRESHOLDS, classifyVoiceDecision } = require('../utils/voice-clone-decision.util');
 const { buildProvenanceSummary } = require('../services/source-ownership.service');
+const { handleAlertForCloneDetection } = require('../services/alert-listener.service');
+
 
 const MODEL_FALLBACK = {
   name: process.env.VOICE_MODEL_NAME || 'speechbrain/spkrec-ecapa-voxceleb',
@@ -90,10 +92,11 @@ const verifyVoiceClone = asyncHandler(async (req, res) => {
     console.error('[Clone Detection] Failed to write audit log:', error.message);
   }
 
-  await handleCloneDetectionResult(response);
+    await handleCloneDetectionResult(response);
 
-  // TODO: notify Module 4 alerting for DENY and BORDERLINE decisions.
-  return res.status(HTTP_STATUSES.OK).json(response);
+    await handleAlertForCloneDetection(response);
+
+    return res.status(HTTP_STATUSES.OK).json(response);
 });
 
 module.exports = { verifyVoiceClone };
