@@ -26,8 +26,8 @@ module.exports = (sequelize, DataTypes) => {
     hooks: {
       beforeCreate: async (application) => {
         if (application.apiSecretHash) {
-          const { hash } = require('../../utils/password');
-          application.apiSecretHash = await hash(application.apiSecretHash);
+          const { hashPassword } = require('../../utils/hash-password.util');
+          application.apiSecretHash = await hashPassword(application.apiSecretHash);
         }
       },
     },

@@ -16,7 +16,6 @@ describe('Transparency Feed accuracy (Module 12)', () => {
     });
   }, 30000);
 
-  // Test ke baad, apni banayi hui cheezein saaf kar dete hain.
   afterAll(async () => {
     if (testSubject && testSubject.id) {
       await db.DriftHistory.destroy({ where: { subjectId: testSubject.id } });
@@ -24,6 +23,10 @@ describe('Transparency Feed accuracy (Module 12)', () => {
       await db.TransparencyFeed.destroy({ where: { subjectId: testSubject.id } });
       await testSubject.destroy();
     }
+    await db.TransparencyFeed.destroy({ where: { subjectId: testSubject.id } });
+    if (db.DriftHistory) await db.DriftHistory.destroy({ where: { subjectId: testSubject.id } });
+    if (db.BehavioralSnapshot) await db.BehavioralSnapshot.destroy({ where: { subjectId: testSubject.id } });
+    await testSubject.destroy();
     await db.sequelize.close();
   });
 
