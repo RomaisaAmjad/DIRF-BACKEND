@@ -24,9 +24,38 @@ router.use('/source-tags', sourceOwnershipRoutes);
 router.use('/asset-rights', assetRightsRoutes);
 router.use('/transparency-feed', transparencyFeedRoutes);
 router.use('/clone-detection', voiceCloneRoutes);
+router.use('/voice', voiceCloneRoutes);
+router.use('/embed', voiceCloneRoutes);
 // Module 5: Behavioral Memory Log
 router.use('/behavioral-memory', behavioralMemoryRoutes);
 // Module 4: Real-Time Alert Engine
 router.use('/alerts', alertRoutes);
+
+// Health check endpoint
+router.get('/health', (req, res) => {
+  res.json({ status: 'ok', service: 'Aegis DIRF Gateway', timestamp: new Date().toISOString() });
+});
+
+// API Root / Discovery Directory
+router.get('/', (req, res) => {
+  res.json({
+    name: 'Aegis (DIRF Gateway) Unified API',
+    version: '1.0.0',
+    status: 'operational',
+    endpoints: {
+      auth: '/api/auth',
+      consent: '/api/consent',
+      cloneDetection: '/api/clone-detection/verify',
+      voiceEmbed: '/api/voice/embed',
+      alerts: '/api/alerts',
+      transparencyFeed: '/api/transparency-feed',
+      sourceTags: '/api/source-tags',
+      training: '/api/training',
+      assetRights: '/api/asset-rights',
+      behavioralMemory: '/api/behavioral-memory',
+      health: '/api/health',
+    },
+  });
+});
 
 module.exports = router;

@@ -138,4 +138,4 @@ function actorOptions(actor) {
   };
 }
 
-module.exports = { grantConsent, getConsent, updateConsent, revokeConsent };
+module.exports = { grantConsent, createConsent: grantConsent, getConsent, updateConsent, revokeConsent };

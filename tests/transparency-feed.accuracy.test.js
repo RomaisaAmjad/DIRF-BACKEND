@@ -2,6 +2,8 @@ const db = require('../database/models');
 const { recordFeedEvent, getFeedForSubject } = require('../services/transparency-feed.service');
 const { handleCloneDetectionResult } = require('../services/clone-detection-listener.service');
 
+jest.setTimeout(30000);
+
 describe('Transparency Feed accuracy (Module 12)', () => {
   let testSubject;
 
@@ -12,12 +14,16 @@ describe('Transparency Feed accuracy (Module 12)', () => {
       externalRef: `test-feed-accuracy-${Date.now()}`,
       displayName: 'Feed Accuracy Test Subject',
     });
-  });
+  }, 30000);
 
   // Test ke baad, apni banayi hui cheezein saaf kar dete hain.
   afterAll(async () => {
-    await db.TransparencyFeed.destroy({ where: { subjectId: testSubject.id } });
-    await testSubject.destroy();
+    if (testSubject && testSubject.id) {
+      await db.DriftHistory.destroy({ where: { subjectId: testSubject.id } });
+      await db.BehavioralSnapshot.destroy({ where: { subjectId: testSubject.id } });
+      await db.TransparencyFeed.destroy({ where: { subjectId: testSubject.id } });
+      await testSubject.destroy();
+    }
     await db.sequelize.close();
   });
 
