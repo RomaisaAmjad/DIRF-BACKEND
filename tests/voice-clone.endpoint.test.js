@@ -25,6 +25,9 @@ jest.mock('../services/transparency-feed.service', () => ({
 jest.mock('../services/source-ownership.service', () => ({
   buildProvenanceSummary: jest.fn(),
 }));
+jest.mock('../services/behavioral-memory.service', () => ({
+  recordSnapshot: jest.fn().mockResolvedValue(null),
+}));
 jest.mock('../services/alertService', () => ({
   createAlert: jest.fn().mockResolvedValue(null),
   shouldTriggerAlert: jest.fn().mockReturnValue(false),

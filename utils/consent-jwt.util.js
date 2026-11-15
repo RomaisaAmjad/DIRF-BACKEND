@@ -9,11 +9,15 @@ const jwt = require('jsonwebtoken');
 function signConsentToken({ subjectId, requestingAppId, scope, expiresAt }) {
   const jti = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const token = jwt.sign(
-    { subjectId, requestingAppId, scope, jti },
+    { subjectId, requestingAppId, scope, jti, sub: subjectId, app: requestingAppId },
     process.env.JWT_SECRET || 'temporary-dev-secret',
     { expiresIn: '1h' }
   );
   return { token, jti };
 }
 
-module.exports = { signConsentToken };
+function verifyConsentToken(token) {
+  return jwt.verify(token, process.env.JWT_SECRET || 'temporary-dev-secret');
+}
+
+module.exports = { signConsentToken, verifyConsentToken };

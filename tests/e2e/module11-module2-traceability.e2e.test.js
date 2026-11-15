@@ -68,6 +68,8 @@ describe('Module 11 <-> Module 2 E2E Traceability (Real Database)', () => {
         await db.ConsentRecord.destroy({ where: { id: testConsentIds } });
       }
       for (const subject of testSubjects) {
+        await db.DriftHistory.destroy({ where: { subjectId: subject.id } });
+        await db.BehavioralSnapshot.destroy({ where: { subjectId: subject.id } });
         await db.TransparencyFeed.destroy({ where: { subjectId: subject.id } });
         await db.IdentitySubject.destroy({ where: { id: subject.id } });
       }
