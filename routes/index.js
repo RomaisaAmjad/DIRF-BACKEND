@@ -34,13 +34,10 @@ router.use('/embed', voiceCloneRoutes);
 router.use('/behavioral-memory', behavioralMemoryRoutes);
 // Module 4: Real-Time Alert Engine
 router.use('/alerts', alertRoutes);
-<<<<<<< HEAD
 // Module 8: Royalty Engine
 router.use('/royalties', royaltyRoutes);
-=======
 // Text Verification
 router.use('/text-verify', textVerificationRoutes);
->>>>>>> 9fade89a8ae44d100eed32034ef21052db22b5dd
 
 // Health check endpoint
 router.get('/health', (req, res) => {
