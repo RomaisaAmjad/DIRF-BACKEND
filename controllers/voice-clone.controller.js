@@ -8,6 +8,7 @@ const { findClosestVoiceSubject, hasValidVoiceConsent } = require('../services/v
 const { DEFAULT_THRESHOLDS, classifyVoiceDecision } = require('../utils/voice-clone-decision.util');
 const { buildProvenanceSummary } = require('../services/source-ownership.service');
 const { handleAlertForCloneDetection } = require('../services/alert-listener.service');
+const { createPendingRoyalty } = require('../services/royalty.service');
 
 
 const MODEL_FALLBACK = {
@@ -74,8 +75,9 @@ const verifyVoiceClone = asyncHandler(async (req, res) => {
     provenance,
   };
 
+  let auditLogEntry = null;
   try {
-    await createAuditLog({
+    auditLogEntry = await createAuditLog({
       action: 'voice_verification.decision',
       entityType: 'clone_detection_request',
       entityId: requestId,
@@ -92,11 +94,33 @@ const verifyVoiceClone = asyncHandler(async (req, res) => {
     console.error('[Clone Detection] Failed to write audit log:', error.message);
   }
 
-    await handleCloneDetectionResult(response);
+  // Hook Module 8: Royalty Engine when commercial synthesis is allowed for an identity subject
+  const isCommercial = req.body && (req.body.isCommercial === true || req.body.isCommercial === 'true');
+  if (response.decision === 'ALLOW' && response.subjectId && isCommercial) {
+    try {
+      const royalty = await createPendingRoyalty({
+        subjectId: response.subjectId,
+        auditLogId: auditLogEntry ? auditLogEntry.id : null,
+        amount: req.body.royaltyAmount ? Number(req.body.royaltyAmount) : 0.05,
+        usageType: req.body.usageType || 'voice_commercial_synthesis',
+        rateFormula: req.body.rateFormula || 'standard_commercial_rate',
+        actor: req.actor,
+      });
+      response.royalty = {
+        id: royalty.id,
+        amount: royalty.amount,
+        status: royalty.status,
+      };
+    } catch (royaltyError) {
+      console.error('[Royalty Engine] Failed to record royalty:', royaltyError.message);
+    }
+  }
 
-    await handleAlertForCloneDetection(response);
+  await handleCloneDetectionResult(response);
 
-    return res.status(HTTP_STATUSES.OK).json(response);
+  await handleAlertForCloneDetection(response);
+
+  return res.status(HTTP_STATUSES.OK).json(response);
 });
 
 module.exports = { verifyVoiceClone };

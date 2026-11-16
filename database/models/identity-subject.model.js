@@ -17,6 +17,10 @@ module.exports = (sequelize, DataTypes) => {
       // Module 5: Behavioral Memory Log
       IdentitySubject.hasMany(models.BehavioralSnapshot, { foreignKey: 'subjectId', as: 'behavioralSnapshots' });
       IdentitySubject.hasMany(models.DriftHistory, { foreignKey: 'subjectId', as: 'driftHistory' });
+      // Module 8: Royalty Records
+      if (models.RoyaltyRecord) {
+        IdentitySubject.hasMany(models.RoyaltyRecord, { foreignKey: 'subjectId', as: 'royaltyRecords' });
+      }
     }
   }
   IdentitySubject.init({

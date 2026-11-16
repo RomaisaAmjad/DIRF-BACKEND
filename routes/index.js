@@ -14,6 +14,8 @@ const voiceCloneRoutes = require('./voice-clone.route');
 const behavioralMemoryRoutes = require('./behavioral-memory.route');
 // Module 4: Real-Time Alert Engine
 const alertRoutes = require('./alertRoutes');
+// Module 8: Royalty Engine
+const royaltyRoutes = require('./royalty.route');
 
 // Use routes
 router.use('/auth', authRoutes);
@@ -30,6 +32,8 @@ router.use('/embed', voiceCloneRoutes);
 router.use('/behavioral-memory', behavioralMemoryRoutes);
 // Module 4: Real-Time Alert Engine
 router.use('/alerts', alertRoutes);
+// Module 8: Royalty Engine
+router.use('/royalties', royaltyRoutes);
 
 // Health check endpoint
 router.get('/health', (req, res) => {
@@ -53,6 +57,7 @@ router.get('/', (req, res) => {
       training: '/api/training',
       assetRights: '/api/asset-rights',
       behavioralMemory: '/api/behavioral-memory',
+      royalties: '/api/royalties',
       health: '/api/health',
     },
   });
