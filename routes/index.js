@@ -14,6 +14,8 @@ const voiceCloneRoutes = require('./voice-clone.route');
 const behavioralMemoryRoutes = require('./behavioral-memory.route');
 // Module 4: Real-Time Alert Engine
 const alertRoutes = require('./alertRoutes');
+// Text Verification
+const textVerificationRoutes = require('./text-verification.route');
 
 // Use routes
 router.use('/auth', authRoutes);
@@ -30,6 +32,8 @@ router.use('/embed', voiceCloneRoutes);
 router.use('/behavioral-memory', behavioralMemoryRoutes);
 // Module 4: Real-Time Alert Engine
 router.use('/alerts', alertRoutes);
+// Text Verification
+router.use('/text-verify', textVerificationRoutes);
 
 // Health check endpoint
 router.get('/health', (req, res) => {
