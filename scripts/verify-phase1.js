@@ -1,7 +1,7 @@
 const assert = require('assert/strict');
 const db = require('../database/models');
-const { hash } = require('../utils/password');
-const { createConsent, revokeConsent } = require('../services/consentService');
+const { hashPassword } = require('../utils/hash-password.util');
+const { createConsent, revokeConsent } = require('../services/user-consent.service');
 const { verifyConsentToken } = require('../utils/consent-jwt.util');
 
 async function verify() {

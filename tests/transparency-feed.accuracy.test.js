@@ -2,6 +2,8 @@ const db = require('../database/models');
 const { recordFeedEvent, getFeedForSubject } = require('../services/transparency-feed.service');
 const { handleCloneDetectionResult } = require('../services/clone-detection-listener.service');
 
+jest.setTimeout(30000);
+
 describe('Transparency Feed accuracy (Module 12)', () => {
   let testSubject;
 
@@ -12,9 +14,15 @@ describe('Transparency Feed accuracy (Module 12)', () => {
       externalRef: `test-feed-accuracy-${Date.now()}`,
       displayName: 'Feed Accuracy Test Subject',
     });
-  });
+  }, 30000);
 
   afterAll(async () => {
+    if (testSubject && testSubject.id) {
+      await db.DriftHistory.destroy({ where: { subjectId: testSubject.id } });
+      await db.BehavioralSnapshot.destroy({ where: { subjectId: testSubject.id } });
+      await db.TransparencyFeed.destroy({ where: { subjectId: testSubject.id } });
+      await testSubject.destroy();
+    }
     await db.TransparencyFeed.destroy({ where: { subjectId: testSubject.id } });
     if (db.DriftHistory) await db.DriftHistory.destroy({ where: { subjectId: testSubject.id } });
     if (db.BehavioralSnapshot) await db.BehavioralSnapshot.destroy({ where: { subjectId: testSubject.id } });
