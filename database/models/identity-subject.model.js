@@ -21,8 +21,12 @@ module.exports = (sequelize, DataTypes) => {
       if (models.RoyaltyRecord) {
         IdentitySubject.hasMany(models.RoyaltyRecord, { foreignKey: 'subjectId', as: 'royaltyRecords' });
       }
+      if (models.TextStyleProfile) {
+        IdentitySubject.hasOne(models.TextStyleProfile, { foreignKey: 'subjectId', as: 'textStyleProfile' });
+      }
     }
   }
+
   IdentitySubject.init({
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
     externalRef: { type: DataTypes.STRING, allowNull: false, unique: true },
@@ -33,5 +37,6 @@ module.exports = (sequelize, DataTypes) => {
     sequelize,
     modelName: 'IdentitySubject',
   });
+
   return IdentitySubject;
 };
