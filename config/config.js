@@ -1,10 +1,16 @@
 require('dotenv').config();
 
 module.exports = {
-  development: {
-    dialect: 'sqlite',
-    storage: 'dev.sqlite',
-  },
+  development: process.env.DATABASE_URL
+    ? {
+      use_env_variable: 'DATABASE_URL',
+      dialect: process.env.DB_DIALECT || 'postgres',
+      dialectOptions: { ssl: { require: true, rejectUnauthorized: false } },
+    }
+    : {
+      dialect: 'sqlite',
+      storage: 'dev.sqlite',
+    },
   test: {
     use_env_variable: process.env.DATABASE_URL ? 'DATABASE_URL' : undefined,
     username: process.env.DB_USER,
