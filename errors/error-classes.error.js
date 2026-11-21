@@ -38,7 +38,7 @@ class DuplicateEntryError extends BaseError {
 
 class UnauthorizedError extends BaseError {
     constructor(message = 'Unauthorized access') {
-        super(message, 'UnauthorizedError', 403);
+        super(message, 'UnauthorizedError', 401);
     }
 }
 

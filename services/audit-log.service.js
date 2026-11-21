@@ -1,4 +1,4 @@
-const { AuditLog } = require('../database/models');
+const { AuditLog, DataAccessLog } = require('../database/models');
 const { verifyChain } = require('../utils/hash-chain.util');
 
 /**
@@ -36,4 +36,15 @@ async function getVerifiedAuditLogs() {
   };
 }
 
-module.exports = { createAuditLog, getVerifiedAuditLogs };
+/**
+ * Fetches low-level data access and mutation logs (Module 14).
+ */
+async function getDataAccessLogs(limit = 50) {
+  const logs = await DataAccessLog.findAll({
+    order: [['createdAt', 'DESC']],
+    limit,
+  });
+  return logs;
+}
+
+module.exports = { createAuditLog, getVerifiedAuditLogs, getDataAccessLogs };

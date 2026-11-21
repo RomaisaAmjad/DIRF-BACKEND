@@ -1,5 +1,5 @@
 const asyncHandler = require('../middlewares/async-handler.middleware');
-const { getVerifiedAuditLogs, createAuditLog } = require('../services/audit-log.service');
+const { getVerifiedAuditLogs, createAuditLog, getDataAccessLogs } = require('../services/audit-log.service');
 const { HTTP_STATUSES } = require('../enums/http-status.enum');
 
 /**
@@ -29,4 +29,14 @@ const postAuditLog = asyncHandler(async (req, res) => {
   res.status(HTTP_STATUSES.CREATED).json(entry);
 });
 
-module.exports = { getAuditLogs, postAuditLog };
+/**
+ * GET /api/audit-log/data-access
+ * Returns low-level forensic mutation logs (Module 14).
+ */
+const getAccessLogs = asyncHandler(async (req, res) => {
+  const limit = req.query.limit ? parseInt(req.query.limit, 10) : 50;
+  const logs = await getDataAccessLogs(limit);
+  res.status(HTTP_STATUSES.OK).json({ count: logs.length, logs });
+});
+
+module.exports = { getAuditLogs, postAuditLog, getAccessLogs };
