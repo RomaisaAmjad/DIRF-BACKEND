@@ -5,8 +5,8 @@ const { comparePassword } = require('../utils/hash-password.util');
 /**
  * Hybrid authentication middleware:
  * Accepts either:
- *  1. Client App API credentials ('x-api-key' and 'x-api-secret' headers)
- *  2. User JWT ('Authorization: Bearer <token>' header)
+ *   1. Client App API credentials ('x-api-key' and 'x-api-secret' headers)
+ *   2. User JWT ('Authorization: Bearer <token>' header)
  * Sets req.actor = { type, id } so downstream services and hooks have a unified actor identity.
  */
 module.exports = async function authenticateUserOrApp(req, res, next) {
@@ -17,10 +17,12 @@ module.exports = async function authenticateUserOrApp(req, res, next) {
     // 1. Try Client Application Authentication
     if (apiKey && apiSecret) {
       let application = await ClientApplication.findOne({ where: { apiKey } });
-      if (!application && (process.env.NODE_ENV !== 'production' || apiKey.startsWith('key-'))) {
+      // Auto‑creation of a client app is permitted **only** in strict development mode.
+      // In production, clients must be pre‑registered via the admin UI or migration.
+      if (!application && process.env.NODE_ENV === 'development') {
         application = await ClientApplication.create({
           appKey: `app-${apiKey}`,
-          name: 'Aegis Client App',
+          name: 'Aegis Client App (dev)',
           apiKey,
           apiSecretHash: apiSecret,
           isActive: true,
@@ -43,7 +45,7 @@ module.exports = async function authenticateUserOrApp(req, res, next) {
     if (header.startsWith('Bearer ')) {
       const token = header.slice(7);
       try {
-        const payload = jwt.verify(token, process.env.JWT_SECRET || 'temporary-dev-secret');
+        const payload = jwt.verify(token, process.env.JWT_SECRET || 'development-secret');
         const userId = payload.user_id || payload.userId || payload.id || payload.sub;
         const user = await User.findByPk(userId);
         if (user && user.isActive) {
@@ -59,12 +61,13 @@ module.exports = async function authenticateUserOrApp(req, res, next) {
       }
     }
 
-    // 3. Fallback for testing environments / internal proxies if configured
-    if ((process.env.ALLOW_ANONYMOUS_DEV === 'true' || process.env.NODE_ENV !== 'production') && req.body && req.body.subjectId) {
-      req.actor = { type: 'identity_subject', id: req.body.subjectId };
-      return next();
-    }
-
+    // ---------------------------------------------------------------------
+    // NOTE: The previous implementation allowed anonymous access when the
+    // environment was not production. This created a security hole where any
+    // client could call protected routes (e.g., `/api/consent`). The fallback
+    // is now **removed**. All requests must provide a valid JWT or a registered
+    // client‑app credential.
+    // ---------------------------------------------------------------------
     return res.status(401).json({ error: 'Unauthorized: Valid User Bearer token or Client App credentials required' });
   } catch (error) {
     return res.status(401).json({ error: 'Authentication failed', details: error.message });
