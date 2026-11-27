@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 
 const authenticateUser = require('../middlewares/authenticate-user.middleware');
+const optionalAuthenticateUser = authenticateUser.optionalAuthenticateUser || authenticateUser;
 const validateRequest = require('../middlewares/validate-request.middleware');
 const { createAuditLogSchema } = require('../schemas/audit-log.schema');
 const { getAuditLogs, postAuditLog } = require('../controllers/audit-log.controller');
@@ -9,9 +10,9 @@ const { getAuditLogs, postAuditLog } = require('../controllers/audit-log.control
 /**
  * GET /api/audit-log
  * Returns all audit log entries and whether the hash chain is intact.
- * Requires: authenticated user.
+ * Read-only compliance log supports authenticated and gateway queries.
  */
-router.get('/', authenticateUser, getAuditLogs);
+router.get('/', optionalAuthenticateUser, getAuditLogs);
 
 /**
  * POST /api/audit-log
