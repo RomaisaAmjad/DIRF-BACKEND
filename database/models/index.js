@@ -10,10 +10,53 @@ const env = process.env.NODE_ENV || 'development';
 const config = require(__dirname + '/../../config/config.js')[env];
 
 let sequelize;
-if (config.use_env_variable) {
-  sequelize = new Sequelize(process.env[config.use_env_variable], config);
+if (process.env.USE_SQLITE === 'true' || config.dialect === 'sqlite') {
+  sequelize = new Sequelize({
+    dialect: 'sqlite',
+    storage: config.storage || process.env.SQLITE_STORAGE || 'dev.sqlite',
+    logging: false,
+  });
+} else if (config.use_env_variable) {
+  const envVarName = config.use_env_variable;
+  const rawUrl = process.env[envVarName];
+
+  if (!rawUrl || typeof rawUrl !== 'string' || !rawUrl.trim()) {
+    throw new Error(
+      `Database Configuration Error: Environment variable '${envVarName}' is required for environment '${env}', but it is not defined or is empty.`
+    );
+  }
+
+  let dbUrl = rawUrl.trim();
+  // Strip duplicate variable assignment prefix if accidentally present (e.g., DATABASE_URL=postgresql://...)
+  if (dbUrl.startsWith(`${envVarName}=`)) {
+    dbUrl = dbUrl.substring(`${envVarName}=`.length).trim();
+  }
+
+  // Validate protocol
+  if (!dbUrl.includes('://') && !dbUrl.startsWith('sqlite:')) {
+    throw new Error(
+      `Database Configuration Error: Invalid database URL in '${envVarName}'. Expected a valid connection URI starting with a protocol (e.g. postgresql://... or sqlite:...).`
+    );
+  }
+
+  sequelize = new Sequelize(dbUrl, config);
+} else if (config.database || process.env.DB_NAME) {
+  sequelize = new Sequelize(
+    process.env.DB_NAME || config.database,
+    process.env.DB_USER || config.username,
+    process.env.DB_PASS || config.password,
+    {
+      host: process.env.DB_HOST || config.host || '127.0.0.1',
+      port: process.env.DB_PORT || config.port || 5432,
+      dialect: process.env.DB_DIALECT || config.dialect || 'postgres',
+      dialectOptions: config.dialectOptions,
+      logging: config.logging || false,
+    }
+  );
 } else {
-  sequelize = new Sequelize(config.database, config.username, config.password, config);
+  throw new Error(
+    `Database Configuration Error: No database configuration found for environment '${env}'. Please define DATABASE_URL or DB_NAME/DB_USER/DB_HOST in .env.`
+  );
 }
 
 fs
@@ -36,14 +79,6 @@ Object.keys(db).forEach(modelName => {
     db[modelName].associate(db);
   }
 });
-sequelize
-  .authenticate()
-  .then(() => {
-    console.log("Successfully connected to the database");
-  })
-  .catch((err) => {
-    console.log("Error connecting to the database", err);
-  });
 
 db.sequelize = sequelize;
 db.Sequelize = Sequelize;
