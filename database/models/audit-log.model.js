@@ -1,19 +1,14 @@
 'use strict';
-const crypto = require('crypto');
-const {
-  Model
-} = require('sequelize');
+const { Model } = require('sequelize');
+const { computeEntryHash } = require('../../utils/hash-chain.util');
+
 module.exports = (sequelize, DataTypes) => {
   class AuditLog extends Model {
-    /**
-     * Helper method for defining associations.
-     * This method is not a part of Sequelize lifecycle.
-     * The `models/index` file will call this method automatically.
-     */
     static associate(models) {
-      // define association here
+      // Associations can be defined here if needed
     }
   }
+
   AuditLog.init({
     action: DataTypes.STRING,
     actorId: DataTypes.STRING,
@@ -26,7 +21,7 @@ module.exports = (sequelize, DataTypes) => {
       defaultValue: 'system',
     },
     previousHash: DataTypes.STRING,
-    hash: DataTypes.STRING
+    hash: DataTypes.STRING,
   }, {
     sequelize,
     modelName: 'AuditLog',
@@ -35,19 +30,20 @@ module.exports = (sequelize, DataTypes) => {
         const previousLog = await AuditLog.findOne({
           order: [['id', 'DESC']],
           transaction: options.transaction,
+          lock: options.transaction ? options.transaction.LOCK.UPDATE : undefined,
         });
-        const previousHash = previousLog ? previousLog.hash : '0'.repeat(64);
-        const details = JSON.stringify(auditLog.details);
-        const payload = previousHash
-          + auditLog.action
-          + auditLog.entityType
-          + auditLog.entityId
-          + auditLog.actorType
-          + auditLog.actorId
-          + details;
 
+        const previousHash = previousLog ? previousLog.hash : '0'.repeat(64);
         auditLog.previousHash = previousHash;
-        auditLog.hash = crypto.createHash('sha256').update(payload).digest('hex');
+        auditLog.hash = computeEntryHash({
+          action: auditLog.action,
+          entityType: auditLog.entityType,
+          entityId: auditLog.entityId,
+          actorType: auditLog.actorType,
+          actorId: auditLog.actorId,
+          details: auditLog.details,
+          previousHash: previousHash,
+        });
       },
       beforeUpdate: () => {
         throw new Error('AuditLog is append-only');
@@ -63,5 +59,6 @@ module.exports = (sequelize, DataTypes) => {
       },
     },
   });
+
   return AuditLog;
 };

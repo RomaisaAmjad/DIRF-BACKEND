@@ -1,12 +1,36 @@
 const crypto = require('crypto');
 
 /**
+ * Deterministically stringifies an object by recursively sorting its keys.
+ * This guarantees consistent SHA-256 digests across different JS engines,
+ * database JSONB serializations, and network payloads.
+ */
+function canonicalStringify(obj) {
+  if (obj === null || typeof obj !== 'object') {
+    return JSON.stringify(obj);
+  }
+  if (Array.isArray(obj)) {
+    return '[' + obj.map(canonicalStringify).join(',') + ']';
+  }
+  const sortedKeys = Object.keys(obj).sort();
+  const items = sortedKeys.map(key => `${JSON.stringify(key)}:${canonicalStringify(obj[key])}`);
+  return '{' + items.join(',') + '}';
+}
+
+/**
  * Computes a SHA-256 hash for one audit log entry.
  * Combines the entry's own data with the hash of the entry before it,
  * so changing any past entry breaks every hash that comes after it.
  */
 function computeEntryHash({ action, entityType = null, entityId = null, actorType = 'system', actorId = null, details, previousHash }) {
-  const payload = previousHash + action + entityType + entityId + actorType + actorId + JSON.stringify(details);
+  const detailsStr = canonicalStringify(details || {});
+  const payload = (previousHash || '')
+    + (action || '')
+    + (entityType || '')
+    + (entityId || '')
+    + (actorType || 'system')
+    + (actorId || '')
+    + detailsStr;
   return crypto.createHash('sha256').update(payload).digest('hex');
 }
 
@@ -44,4 +68,4 @@ function verifyChain(logs) {
   return { valid: true };
 }
 
-module.exports = { computeEntryHash, verifyChain };
+module.exports = { canonicalStringify, computeEntryHash, verifyChain };

@@ -6,9 +6,18 @@ const { signConsentToken } = require('../utils/consent-jwt.util');
  * Grant (create) a new consent record for a subject.
  * Sets status to 'granted' and signs a consent JWT.
  */
-async function grantConsent(values, actor) {
+async function grantConsent(values, actor = {}) {
+  const requestingAppId = values.requestingAppId || (actor && actor.type === 'client_app' ? actor.id : null);
+  const scope = values.scope || [
+    values.allowVoiceVerification ? 'voice_clone:verify' : null,
+    values.allowAiTraining ? 'ai_training:gate' : null,
+    values.allowCommercialUse ? 'commercial:license' : null,
+  ].filter(Boolean).join(',') || 'voice_clone';
+
   const { token, jti } = signConsentToken({
     subjectId: values.subjectId,
+    requestingAppId,
+    scope,
     allowVoiceVerification: values.allowVoiceVerification,
     allowAiTraining: values.allowAiTraining,
     allowCommercialUse: values.allowCommercialUse,
@@ -18,6 +27,7 @@ async function grantConsent(values, actor) {
   const record = await ConsentRecord.create(
     {
       ...values,
+      requestingAppId,
       status: 'granted',
       grantedAt: new Date(),
       jwtToken: token,
@@ -30,13 +40,15 @@ async function grantConsent(values, actor) {
     action: 'consent.granted',
     entityType: 'ConsentRecord',
     entityId: record.id,
-    actorType: actor.type,
-    actorId: actor.id,
+    actorType: actor.type || 'system',
+    actorId: actor.id || null,
     details: {
       status: record.status,
       allowVoiceVerification: record.allowVoiceVerification,
       allowAiTraining: record.allowAiTraining,
       allowCommercialUse: record.allowCommercialUse,
+      jwtJti: jti,
+      scope,
     },
   });
 
@@ -59,7 +71,7 @@ async function getConsent(subjectId) {
  * Update the permission flags on an existing consent record.
  * Re-signs the consent JWT to reflect the new permissions.
  */
-async function updateConsent(id, values, actor) {
+async function updateConsent(id, values, actor = {}) {
   const record = await ConsentRecord.findByPk(id);
   if (!record) return null;
 
@@ -78,8 +90,17 @@ async function updateConsent(id, values, actor) {
         : record.allowCommercialUse,
   };
 
+  const requestingAppId = values.requestingAppId || record.requestingAppId;
+  const scope = values.scope || [
+    updatedPermissions.allowVoiceVerification ? 'voice_clone:verify' : null,
+    updatedPermissions.allowAiTraining ? 'ai_training:gate' : null,
+    updatedPermissions.allowCommercialUse ? 'commercial:license' : null,
+  ].filter(Boolean).join(',') || 'voice_clone';
+
   const { token, jti } = signConsentToken({
     subjectId: record.subjectId,
+    requestingAppId,
+    scope,
     ...updatedPermissions,
     expiresAt: record.expiresAt,
   });
@@ -93,9 +114,9 @@ async function updateConsent(id, values, actor) {
     action: 'consent.updated',
     entityType: 'ConsentRecord',
     entityId: record.id,
-    actorType: actor.type,
-    actorId: actor.id,
-    details: { updatedFields: updatedPermissions },
+    actorType: actor.type || 'system',
+    actorId: actor.id || null,
+    details: { updatedFields: updatedPermissions, jwtJti: jti },
   });
 
   return record;
@@ -105,7 +126,7 @@ async function updateConsent(id, values, actor) {
  * Revoke an existing consent record.
  * Sets status to 'revoked' and records the revocation timestamp.
  */
-async function revokeConsent(id, actor) {
+async function revokeConsent(id, actor = {}) {
   const record = await ConsentRecord.findByPk(id);
   if (!record) return null;
 
@@ -118,8 +139,8 @@ async function revokeConsent(id, actor) {
     action: 'consent.revoked',
     entityType: 'ConsentRecord',
     entityId: record.id,
-    actorType: actor.type,
-    actorId: actor.id,
+    actorType: actor.type || 'system',
+    actorId: actor.id || null,
     details: { status: record.status, revokedAt: record.revokedAt },
   });
 
@@ -130,12 +151,18 @@ async function revokeConsent(id, actor) {
  * Build Sequelize options that carry actor metadata into model hooks
  * (used by logDataAccess for the DataAccessLog).
  */
-function actorOptions(actor) {
+function actorOptions(actor = {}) {
   return {
-    actorType: actor.type,
-    actorId: actor.id,
+    actorType: actor.type || null,
+    actorId: actor.id || null,
     clientAppId: actor.type === 'client_app' ? actor.id : null,
   };
 }
 
-module.exports = { grantConsent, createConsent: grantConsent, getConsent, updateConsent, revokeConsent };
+module.exports = {
+  grantConsent,
+  createConsent: grantConsent,
+  getConsent,
+  updateConsent,
+  revokeConsent,
+};
