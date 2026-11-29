@@ -40,7 +40,7 @@ All protected verification endpoints require client application credentials:
 
 #### cURL Request
 ```bash
-curl -X POST http://localhost:5000/api/text-verify \
+curl -X POST http://localhost:5001/api/text-verify \
   -H "Content-Type: application/json" \
   -H "x-api-key: your-client-api-key" \
   -H "x-api-secret: your-client-api-secret" \
@@ -79,7 +79,7 @@ curl -X POST http://localhost:5000/api/text-verify \
 
 #### cURL Request
 ```bash
-curl -X POST http://localhost:5000/api/text-verify \
+curl -X POST http://localhost:5001/api/text-verify \
   -H "Content-Type: application/json" \
   -H "x-api-key: your-client-api-key" \
   -H "x-api-secret: your-client-api-secret" \
@@ -121,7 +121,7 @@ Analyzes an uploaded audio sample against enrolled identity subject voice embedd
 
 #### cURL Request
 ```bash
-curl -X POST http://localhost:5000/api/clone-detection/verify \
+curl -X POST http://localhost:5001/api/clone-detection/verify \
   -H "x-api-key: your-client-api-key" \
   -H "x-api-secret: your-client-api-secret" \
   -F "file=@sample_voice_clip.wav"
@@ -162,14 +162,7 @@ curl -X POST http://localhost:5000/api/clone-detection/verify \
 
 ---
 
-## 3. Voice Embedding Offline Fallback
+## 3. Voice Embedding Service Outages
 
-If the external FastAPI SpeechBrain service on port 8001 is offline or unreachable:
-- Instead of returning `503 Service Unavailable`, Aegis generates a deterministic, L2-normalized 192-dimensional vector seeded from the SHA-256 digest of the audio bytes.
-- The same audio buffer will always produce the identical 192-dimensional vector.
-- The console logs a warning: `[Voice Embedding] Service unreachable. Using offline fallback embedding.`
-- Controlled by environment variable:
-  ```env
-  VOICE_EMBEDDING_FALLBACK=true  # (default: true; set to 'false' to restore strict 503 behavior)
-  ```
+The voice verification endpoint returns `503 Service Unavailable` when the external FastAPI SpeechBrain service cannot be reached. Invalid upstream responses return `502 Bad Gateway`; the API does not synthesize an embedding or issue a verification decision during an outage.
 

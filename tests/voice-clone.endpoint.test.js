@@ -43,6 +43,7 @@ const {
 const { createAuditLog } = require('../services/audit-log.service');
 const { recordFeedEvent } = require('../services/transparency-feed.service');
 const { buildProvenanceSummary } = require('../services/source-ownership.service');
+const { ServiceUnavailableError } = require('../errors/error-classes.error');
 
 const SUBJECT_ID = '00000000-0000-0000-0000-000000000002';
 const embeddingResponse = {
@@ -254,5 +255,22 @@ describe('POST /api/clone-detection/verify', () => {
     expect(response.status).toBe(200);
     expect(response.body.decision).toBe('ALLOW');
     expect(response.body.provenance).toBeNull();
+  });
+
+  it('returns 503 without a decision when the embedding service is unavailable', async () => {
+    createVoiceEmbedding.mockRejectedValue(
+      new ServiceUnavailableError('Voice embedding service is unavailable'),
+    );
+
+    const response = await request(app)
+      .post('/api/clone-detection/verify')
+      .attach('file', Buffer.from('audio'), 'sample.wav');
+
+    expect(response.status).toBe(503);
+    expect(response.body).toMatchObject({
+      success: false,
+      message: 'Voice embedding service is unavailable',
+    });
+    expect(response.body).not.toHaveProperty('decision');
   });
 });

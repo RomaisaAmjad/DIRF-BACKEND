@@ -1,3 +1,5 @@
+const { ValidationError } = require('../errors/error-classes.error');
+
 const validateRequest =
   (schema, source = "body") =>
   (req, res, next) => {
@@ -18,10 +20,7 @@ const validateRequest =
     const { error, value } = schema.validate(dataToValidate);
 
     if (error) {
-      return next({
-        status: 400,
-        message: error.details[0].message,
-      });
+      return next(new ValidationError(error.details[0].message));
     }
     if (source === "query") {
       req.query = value;

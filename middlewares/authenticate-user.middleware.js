@@ -1,12 +1,12 @@
-const jwt = require('jsonwebtoken');
 const { User } = require('../database/models');
+const { verifyLoginToken } = require('../utils/auth-jwt.util');
 
 module.exports = async function authenticateUser(req, res, next) {
   try {
     const header = req.headers.authorization || '';
     const token = header.startsWith('Bearer ') ? header.slice(7) : null;
     if (!token) return res.status(401).json({ error: 'Unauthorized' });
-    const payload = jwt.verify(token, process.env.JWT_SECRET || 'development-secret');
+    const payload = verifyLoginToken(token);
     const user = await User.findByPk(payload.user_id || payload.userId || payload.id);
     if (!user || !user.isActive) return res.status(401).json({ error: 'Unauthorized' });
     req.actor = {

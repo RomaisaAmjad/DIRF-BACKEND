@@ -1,4 +1,10 @@
-const { AppError, ValidationError, NotFoundError, InternalServerError, UnauthorizedError, ForbiddenError, TrainingNotAuthorizedError } = require('../errors/error-classes.error');
+const {
+  AppError,
+  DatabaseConnectionError,
+  InternalServerError,
+  TrainingNotAuthorizedError,
+} = require('../errors/error-classes.error');
+
 const errorHandler = (err, req, res, next) => {
   if (err instanceof TrainingNotAuthorizedError) {
     return res.status(403).json({
@@ -8,17 +14,23 @@ const errorHandler = (err, req, res, next) => {
     });
   }
 
-  let error = { ...err };
-  error.message = err.message;
-
-  if (!(err instanceof AppError)) {
-    error = new InternalServerError(err.message);
-  } else {
-    error = err;
+  const isDatabaseUnavailable =
+    err instanceof DatabaseConnectionError ||
+    (typeof err.name === 'string' &&
+      (err.name.startsWith('SequelizeConnection') || err.name === 'SequelizeHostNotFoundError'));
+  if (isDatabaseUnavailable) {
+    console.error('Database dependency unavailable:', err.name);
+    return res.status(503).json({
+      success: false,
+      status: 'error',
+      message: 'Database service unavailable',
+    });
   }
+
+  const error = err instanceof AppError ? err : new InternalServerError(err.message);
   const statusCode = error.statusCode || 500;
   const status = error.status || 'error';
-  res.status(statusCode).json({
+  return res.status(statusCode).json({
     success: false,
     status,
     message: error.message,

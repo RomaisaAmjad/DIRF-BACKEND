@@ -1,6 +1,23 @@
 const jwt = require('jsonwebtoken');
+const crypto = require('crypto');
 
-const JWT_SECRET = process.env.JWT_SECRET || 'temporary-dev-secret';
+let developmentSecret;
+
+function secret() {
+  if (process.env.CONSENT_JWT_SECRET) return process.env.CONSENT_JWT_SECRET;
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('CONSENT_JWT_SECRET must be configured in production.');
+  }
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  developmentSecret ||= crypto.randomBytes(32).toString('hex');
+  return developmentSecret;
+}
+
+function assertConsentSecretConfigured() {
+  if (process.env.NODE_ENV === 'production' && !process.env.CONSENT_JWT_SECRET) {
+    throw new Error('CONSENT_JWT_SECRET must be configured in production.');
+  }
+}
 
 /**
  * Signs a cryptographic consent JWT embedding identity subject,
@@ -45,7 +62,7 @@ function signConsentToken({
     jwtOptions.expiresIn = '365d';
   }
 
-  const token = jwt.sign(payload, JWT_SECRET, jwtOptions);
+  const token = jwt.sign(payload, secret(), jwtOptions);
   return { token, jti };
 }
 
@@ -53,7 +70,11 @@ function signConsentToken({
  * Verifies a signed consent token against the gateway secret.
  */
 function verifyConsentToken(token) {
-  return jwt.verify(token, JWT_SECRET);
+  return jwt.verify(token, secret());
 }
 
-module.exports = { signConsentToken, verifyConsentToken };
+module.exports = {
+  signConsentToken,
+  verifyConsentToken,
+  assertConsentSecretConfigured,
+};
