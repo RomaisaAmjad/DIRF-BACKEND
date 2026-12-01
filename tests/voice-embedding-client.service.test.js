@@ -9,6 +9,7 @@ const {
 
 describe('Voice Embedding Client Fallback', () => {
   const originalEnv = process.env.VOICE_EMBEDDING_FALLBACK;
+  const originalNodeEnv = process.env.NODE_ENV;
   const originalFetch = global.fetch;
 
   beforeEach(() => {
@@ -17,6 +18,7 @@ describe('Voice Embedding Client Fallback', () => {
 
   afterEach(() => {
     process.env.VOICE_EMBEDDING_FALLBACK = originalEnv;
+    process.env.NODE_ENV = originalNodeEnv;
     global.fetch = originalFetch;
   });
 
@@ -82,6 +84,43 @@ describe('Voice Embedding Client Fallback', () => {
     await expect(createVoiceEmbedding(audio)).rejects.toMatchObject({
       message: 'Voice embedding service is unavailable',
       statusCode: 503,
+    });
+  });
+
+  it('does not use the offline fallback when explicitly disabled for enrollment', async () => {
+    process.env.VOICE_EMBEDDING_FALLBACK = 'true';
+    global.fetch = jest.fn().mockRejectedValue(new Error('connect ECONNREFUSED 127.0.0.1:8001'));
+
+    await expect(
+      createVoiceEmbedding(Buffer.from('test audio'), 'clip.wav', { allowFallback: false })
+    ).rejects.toMatchObject({
+      message: 'Voice embedding service is unavailable',
+      statusCode: 503,
+    });
+  });
+
+  it('does not use the offline fallback outside automated tests', async () => {
+    process.env.NODE_ENV = 'development';
+    process.env.VOICE_EMBEDDING_FALLBACK = 'true';
+    global.fetch = jest.fn().mockRejectedValue(new Error('connection refused'));
+
+    await expect(createVoiceEmbedding(Buffer.from('test audio'))).rejects.toMatchObject({
+      message: 'Voice embedding service is unavailable',
+      statusCode: 503,
+    });
+  });
+
+  it('rejects invalid service output when fallback is disabled', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ embedding: Array(192).fill(Number.NaN) }),
+    });
+
+    await expect(
+      createVoiceEmbedding(Buffer.from('test audio'), 'clip.wav', { allowFallback: false })
+    ).rejects.toMatchObject({
+      message: 'Voice embedding service returned an invalid embedding',
+      statusCode: 502,
     });
   });
 

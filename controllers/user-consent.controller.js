@@ -2,7 +2,8 @@ const asyncHandler = require('../middlewares/async-handler.middleware');
 const { HTTP_STATUSES } = require('../enums/http-status.enum');
 const {
   grantConsent,
-  getConsent,
+  getConsentForUser,
+  enrollVoiceConsent,
   updateConsent,
   revokeConsent,
 } = require('../services/user-consent.service');
@@ -22,11 +23,29 @@ const grant = asyncHandler(async (req, res) => {
  * Derives subjectId from the authenticated actor.
  */
 const getMyConsent = asyncHandler(async (req, res) => {
-  const record = await getConsent(req.actor.id);
-  if (!record) {
-    return res.status(HTTP_STATUSES.NOT_FOUND).json({ error: 'No active consent record found' });
+  const consent = await getConsentForUser(req.actor.id);
+  if (!consent) {
+    return res.status(HTTP_STATUSES.NOT_FOUND).json({ error: 'No identity subject found for this user' });
   }
-  return res.status(HTTP_STATUSES.OK).json(record);
+  return res.status(HTTP_STATUSES.OK).json(consent);
+});
+
+/**
+ * POST /consent/enroll
+ * Create or update the signed-in user's voiceprint and grant consent for it.
+ */
+const enrollVoice = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    return res.status(HTTP_STATUSES.BAD_REQUEST).json({ error: 'An audio file is required' });
+  }
+
+  const result = await enrollVoiceConsent({
+    ...req.body,
+    audioBuffer: req.file.buffer,
+    filename: req.file.originalname,
+  }, req.actor);
+
+  return res.status(HTTP_STATUSES.CREATED).json(result);
 });
 
 /**
@@ -53,4 +72,4 @@ const revoke = asyncHandler(async (req, res) => {
   return res.status(HTTP_STATUSES.OK).json(record);
 });
 
-module.exports = { grant, getMyConsent, update, revoke };
+module.exports = { grant, getMyConsent, enrollVoice, update, revoke };

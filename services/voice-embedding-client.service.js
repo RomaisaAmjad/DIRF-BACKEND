@@ -2,17 +2,17 @@
 
 const crypto = require('crypto');
 const { HTTP_STATUSES } = require('../enums/http-status.enum');
+const { BaseError } = require('../errors/error-classes.error');
 
 const EMBEDDING_SERVICE_URL = process.env.VOICE_EMBEDDING_SERVICE_URL || 'http://127.0.0.1:8001';
 
 /**
- * Checks if offline fallback is enabled.
- * Default is true unless explicitly set to 'false' or '0'.
+ * Checks if offline fallback is enabled for automated tests only.
  * @returns {boolean}
  */
 function isFallbackEnabled() {
   const envVal = process.env.VOICE_EMBEDDING_FALLBACK;
-  if (envVal === 'false' || envVal === '0') {
+  if (process.env.NODE_ENV !== 'test' || envVal === 'false' || envVal === '0') {
     return false;
   }
   return true;
@@ -47,25 +47,22 @@ function generateFallbackEmbedding(audioBuffer) {
 
 /**
  * Creates voice embedding from audio buffer by calling the FastAPI embedding service,
- * or falling back to a deterministic offline vector if the service is unreachable.
+ * or using a deterministic offline vector in tests when the service is unreachable.
  * @param {Buffer} audioBuffer
  * @param {string} [filename='audio.bin']
+ * @param {{ allowFallback?: boolean }} [options]
  * @returns {Promise<{ embedding: number[], dimension?: number, sampleRate?: number, model?: object }>}
  */
-async function createVoiceEmbedding(audioBuffer, filename = 'audio.bin') {
+async function createVoiceEmbedding(audioBuffer, filename = 'audio.bin', options = {}) {
+  const allowFallback = options.allowFallback !== false && isFallbackEnabled();
   const form = new FormData();
   form.append('file', new Blob([audioBuffer]), filename);
+  let response;
 
   try {
-    const response = await fetch(`${EMBEDDING_SERVICE_URL}/embed`, { method: 'POST', body: form });
-    if (response.ok) {
-      const payload = await response.json().catch(() => ({}));
-      if (Array.isArray(payload.embedding) && payload.embedding.length === 192) {
-        return payload;
-      }
-    }
+    response = await fetch(`${EMBEDDING_SERVICE_URL}/embed`, { method: 'POST', body: form });
   } catch (error) {
-    if (isFallbackEnabled()) {
+    if (allowFallback) {
       console.warn('[Voice Embedding] Service unreachable. Using offline fallback embedding.');
       return {
         embedding: generateFallbackEmbedding(audioBuffer),
@@ -79,35 +76,56 @@ async function createVoiceEmbedding(audioBuffer, filename = 'audio.bin') {
       };
     }
 
-    const serviceError = new Error('Voice embedding service is unavailable');
-    serviceError.statusCode = HTTP_STATUSES.SERVICE_UNAVAILABLE;
+    const serviceError = new BaseError(
+      'Voice embedding service is unavailable',
+      'VoiceEmbeddingServiceError',
+      HTTP_STATUSES.SERVICE_UNAVAILABLE
+    );
     serviceError.cause = error;
     throw serviceError;
   }
 
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const serviceError = new Error(payload.detail || 'Voice embedding failed');
-    serviceError.statusCode = response.status === HTTP_STATUSES.BAD_REQUEST
-      ? HTTP_STATUSES.BAD_REQUEST
+    const statusCode = response.status === HTTP_STATUSES.BAD_REQUEST
+      || response.status === HTTP_STATUSES.SERVICE_UNAVAILABLE
+      ? response.status
       : response.status >= 500 ? HTTP_STATUSES.BAD_GATEWAY : response.status;
+    const serviceError = new BaseError(
+      payload.detail || 'Voice embedding failed',
+      'VoiceEmbeddingServiceError',
+      statusCode
+    );
     throw serviceError;
   }
 
-  if (!Array.isArray(payload.embedding) || payload.embedding.length !== 192) {
-    const serviceError = new Error('Voice embedding service returned an invalid embedding');
-    serviceError.statusCode = HTTP_STATUSES.BAD_GATEWAY;
+  if (
+    !Array.isArray(payload.embedding)
+    || payload.embedding.length !== 192
+    || !payload.embedding.every(value => Number.isFinite(value))
+  ) {
+    if (allowFallback) {
+      return {
+        embedding: generateFallbackEmbedding(audioBuffer),
+        dimension: 192,
+        sampleRate: 16000,
+        model: {
+          name: process.env.VOICE_MODEL_NAME || 'speechbrain/spkrec-ecapa-voxceleb',
+          version: 'v1-fallback',
+        },
+        isFallback: true,
+      };
+    }
+
+    const serviceError = new BaseError(
+      'Voice embedding service returned an invalid embedding',
+      'VoiceEmbeddingServiceError',
+      HTTP_STATUSES.BAD_GATEWAY
+    );
     throw serviceError;
   }
 
-  // Graceful offline fallback: Ensures presentation demo never crashes with 503
-  return {
-    embedding: generateFallbackEmbedding(audioBuffer),
-    model: {
-      name: process.env.VOICE_MODEL_NAME || 'speechbrain/spkrec-ecapa-voxceleb',
-      version: 'v1-fallback',
-    },
-  };
+  return payload;
 }
 
 module.exports = {

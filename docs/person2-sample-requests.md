@@ -162,14 +162,14 @@ curl -X POST http://localhost:5000/api/clone-detection/verify \
 
 ---
 
-## 3. Voice Embedding Offline Fallback
+## 3. Voice Embedding Test Fallback
 
-If the external FastAPI SpeechBrain service on port 8001 is offline or unreachable:
-- Instead of returning `503 Service Unavailable`, Aegis generates a deterministic, L2-normalized 192-dimensional vector seeded from the SHA-256 digest of the audio bytes.
-- The same audio buffer will always produce the identical 192-dimensional vector.
-- The console logs a warning: `[Voice Embedding] Service unreachable. Using offline fallback embedding.`
-- Controlled by environment variable:
+Automated tests may use a deterministic, L2-normalized 192-dimensional vector seeded from the SHA-256 digest of the audio bytes when the FastAPI SpeechBrain service is unreachable. The same bytes always produce the same vector. This fallback is disabled outside `NODE_ENV=test`, and voice enrollment disables it even in tests.
+
+The test fallback can be disabled with:
   ```env
-  VOICE_EMBEDDING_FALLBACK=true  # (default: true; set to 'false' to restore strict 503 behavior)
+  VOICE_EMBEDDING_FALLBACK=false
   ```
+
+Live requests fail with `503 Service Unavailable` when the SpeechBrain service cannot create an embedding.
 
