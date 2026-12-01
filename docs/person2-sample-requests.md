@@ -3,7 +3,7 @@
 This reference guide provides ready-to-copy `curl` commands and sample JSON responses for:
 1. **Text Verification** (`POST /api/text-verify`) — ALLOW & DENY examples
 2. **Voice Clone Verification** (`POST /api/clone-detection/verify`)
-3. **Voice Embedding Offline Fallback** configuration
+3. **Voice Embedding Service** behavior during outages
 
 ---
 
@@ -164,5 +164,5 @@ curl -X POST http://localhost:5001/api/clone-detection/verify \
 
 ## 3. Voice Embedding Service Outages
 
-The voice verification endpoint returns `503 Service Unavailable` when the external FastAPI SpeechBrain service cannot be reached. Invalid upstream responses return `502 Bad Gateway`; the API does not synthesize an embedding or issue a verification decision during an outage.
+Voice enrollment and verification fail explicitly when the external FastAPI SpeechBrain service cannot create an embedding. The API does not synthesize embeddings or issue a verification decision during an outage. Invalid upstream responses return `502 Bad Gateway`.
 

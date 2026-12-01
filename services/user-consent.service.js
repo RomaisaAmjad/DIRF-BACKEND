@@ -1,13 +1,16 @@
-const { ConsentRecord } = require('../database/models');
+const { ConsentRecord, IdentitySubject, sequelize } = require('../database/models');
 const { createAuditLog } = require('./audit-log.service');
 const { signConsentToken } = require('../utils/consent-jwt.util');
+const { createVoiceEmbedding } = require('./voice-embedding-client.service');
+const { BaseError } = require('../errors/error-classes.error');
 
 /**
  * Grant (create) a new consent record for a subject.
  * Sets status to 'granted' and signs a consent JWT.
  */
-async function grantConsent(values, actor = {}) {
+async function grantConsent(values, actor = {}, options = {}) {
   const requestingAppId = values.requestingAppId || (actor && actor.type === 'client_app' ? actor.id : null);
+  const transactionOptions = options.transaction ? { transaction: options.transaction } : {};
   const scope = values.scope || [
     values.allowVoiceVerification ? 'voice_clone:verify' : null,
     values.allowAiTraining ? 'ai_training:gate' : null,
@@ -33,7 +36,7 @@ async function grantConsent(values, actor = {}) {
       jwtToken: token,
       jwtJti: jti,
     },
-    actorOptions(actor)
+    { ...actorOptions(actor), ...transactionOptions }
   );
 
   await createAuditLog({
@@ -50,7 +53,7 @@ async function grantConsent(values, actor = {}) {
       jwtJti: jti,
       scope,
     },
-  });
+  }, transactionOptions);
 
   return record;
 }
@@ -65,6 +68,114 @@ async function getConsent(subjectId) {
     order: [['createdAt', 'DESC']],
   });
   return record;
+}
+
+async function getConsentForUser(userId) {
+  const subject = await IdentitySubject.findOne({ where: { userId } });
+  if (!subject) return null;
+
+  const record = await ConsentRecord.findOne({
+    where: { subjectId: subject.id },
+    order: [['createdAt', 'DESC']],
+  });
+
+  return {
+    subjectId: subject.id,
+    record,
+    latestPermissions: record
+      ? {
+          voice: record.status === 'granted' && record.allowVoiceVerification,
+          ai: record.status === 'granted' && record.allowAiTraining,
+          comm: record.status === 'granted' && record.allowCommercialUse,
+          status: record.status,
+        }
+      : null,
+  };
+}
+
+function parseConsentBoolean(value, fieldName) {
+  if (value === undefined || value === false || value === 'false') return false;
+  if (value === true || value === 'true') return true;
+
+  throw new BaseError(`${fieldName} must be true or false`, 'VoiceEnrollmentError', 400);
+}
+
+async function enrollVoiceConsent(values, actor = {}) {
+  if (actor.type !== 'identity_subject' || !actor.id) {
+    throw new BaseError('A signed-in user account is required', 'VoiceEnrollmentError', 401);
+  }
+
+  const permissions = {
+    allowVoiceVerification: parseConsentBoolean(values.allowVoiceVerification, 'allowVoiceVerification'),
+    allowAiTraining: parseConsentBoolean(values.allowAiTraining, 'allowAiTraining'),
+    allowCommercialUse: parseConsentBoolean(values.allowCommercialUse, 'allowCommercialUse'),
+  };
+  let expiresAt = null;
+  if (values.expiresAt !== undefined && values.expiresAt !== '') {
+    expiresAt = new Date(values.expiresAt);
+    if (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date()) {
+      throw new BaseError('expiresAt must be a future date', 'VoiceEnrollmentError', 400);
+    }
+  }
+
+  const embeddingResult = await createVoiceEmbedding(
+    values.audioBuffer,
+    values.filename,
+    { allowFallback: false }
+  );
+  const embedding = embeddingResult.embedding;
+  if (
+    embeddingResult.isFallback
+    || !Array.isArray(embedding)
+    || embedding.length !== 192
+    || !embedding.every(value => Number.isFinite(value))
+  ) {
+    throw new BaseError(
+      'Voice embedding service returned an invalid embedding',
+      'VoiceEnrollmentError',
+      502
+    );
+  }
+
+  const transaction = await sequelize.transaction();
+  try {
+    const [subject] = await IdentitySubject.findOrCreate({
+      where: { userId: actor.id },
+      defaults: {
+        userId: actor.id,
+        externalRef: `user-${actor.id}`,
+      },
+      transaction,
+    });
+
+    await sequelize.query(
+      'UPDATE "IdentitySubjects" SET "voiceEmbedding" = CAST(:embedding AS vector), "updatedAt" = :updatedAt WHERE "id" = :subjectId',
+      {
+        replacements: {
+          embedding: `[${embedding.join(',')}]`,
+          updatedAt: new Date(),
+          subjectId: subject.id,
+        },
+        transaction,
+      }
+    );
+
+    const record = await grantConsent(
+      {
+        subjectId: subject.id,
+        ...permissions,
+        expiresAt,
+      },
+      actor,
+      { transaction }
+    );
+
+    await transaction.commit();
+    return { subjectId: subject.id, record, model: embeddingResult.model };
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
 }
 
 /**
@@ -163,6 +274,8 @@ module.exports = {
   grantConsent,
   createConsent: grantConsent,
   getConsent,
+  getConsentForUser,
+  enrollVoiceConsent,
   updateConsent,
   revokeConsent,
 };

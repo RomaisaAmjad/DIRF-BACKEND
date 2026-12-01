@@ -1,4 +1,5 @@
 const AlertService = require('./alertService');
+const { IdentitySubject } = require('../database/models');
 
 /**
  * Called directly from Module 2's controller after a decision is made.
@@ -12,10 +13,14 @@ async function handleAlertForCloneDetection(module2Response) {
     if (!subjectId) return null; // no one to alert
 
     const message = `Voice verification flagged: ${decision} (similarity: ${similarity})`;
+    const subject = IdentitySubject && typeof IdentitySubject.findByPk === 'function'
+      ? await IdentitySubject.findByPk(subjectId, { attributes: ['userId'] })
+      : null;
+    const alertOwnerId = subject?.userId || subjectId;
 
     // createAlert already checks shouldTriggerAlert internally
     // and returns null for a routine ALLOW.
-    return await AlertService.createAlert(subjectId, decision, message);
+    return await AlertService.createAlert(alertOwnerId, decision, message);
   } catch (err) {
     console.error('[Module 4] Failed to create alert:', err.message);
     return null;

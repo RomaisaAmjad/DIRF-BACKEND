@@ -25,7 +25,6 @@ describe('Voice Embedding Client', () => {
     const result = await createVoiceEmbedding(Buffer.from('sample audio'));
 
     expect(result.embedding).toEqual(mockEmbedding);
-    expect(result.isFallback).toBeUndefined();
   });
 
   it('returns 503 instead of inventing an embedding when the service is unreachable', async () => {
@@ -64,7 +63,7 @@ describe('Voice Embedding Client', () => {
     });
   });
 
-  it('rejects non-numeric embedding vectors', async () => {
+  it('rejects non-finite embedding values', async () => {
     global.fetch = jest.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ embedding: Array(192).fill(Number.NaN) }),
@@ -73,6 +72,20 @@ describe('Voice Embedding Client', () => {
     await expect(createVoiceEmbedding(Buffer.from('sample audio'))).rejects.toMatchObject({
       name: 'BadGatewayError',
       statusCode: 502,
+    });
+  });
+
+  it('maps unsupported audio to a validation error', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: false,
+      status: 422,
+      json: async () => ({ detail: 'Unsupported audio format' }),
+    });
+
+    await expect(createVoiceEmbedding(Buffer.from('sample audio'))).rejects.toMatchObject({
+      name: 'ValidationError',
+      statusCode: 400,
+      message: 'Unsupported audio format',
     });
   });
 });

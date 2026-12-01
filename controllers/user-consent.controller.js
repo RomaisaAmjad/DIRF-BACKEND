@@ -2,7 +2,8 @@ const asyncHandler = require('../middlewares/async-handler.middleware');
 const { HTTP_STATUSES } = require('../enums/http-status.enum');
 const {
   grantConsent,
-  getConsent,
+  getConsentForUser,
+  enrollVoiceConsent,
   updateConsent,
   revokeConsent,
 } = require('../services/user-consent.service');
@@ -10,10 +11,10 @@ const { ConsentRecord, IdentitySubject } = require('../database/models');
 const { ForbiddenError } = require('../errors/error-classes.error');
 
 async function assertConsentOwnership(req, consentId) {
-  if (!req.user) return;
+  if (req.actor?.type !== 'identity_subject') return;
 
   const [subject, record] = await Promise.all([
-    IdentitySubject.findOne({ where: { userId: req.user.id } }),
+    IdentitySubject.findOne({ where: { userId: req.actor.id } }),
     ConsentRecord.findByPk(consentId),
   ]);
   if (!subject || !record || record.subjectId !== subject.id) {
@@ -27,8 +28,8 @@ async function assertConsentOwnership(req, consentId) {
  */
 const grant = asyncHandler(async (req, res) => {
   let values = req.body;
-  if (req.user) {
-    const subject = await IdentitySubject.findOne({ where: { userId: req.user.id } });
+  if (req.actor?.type === 'identity_subject') {
+    const subject = await IdentitySubject.findOne({ where: { userId: req.actor.id } });
     if (!subject) {
       throw new ForbiddenError('No identity subject is linked to this account');
     }
@@ -44,18 +45,29 @@ const grant = asyncHandler(async (req, res) => {
  * Derives subjectId from the authenticated actor.
  */
 const getMyConsent = asyncHandler(async (req, res) => {
-  const subject = req.user
-    ? await IdentitySubject.findOne({ where: { userId: req.user.id } })
-    : null;
-  if (req.user && !subject) {
-    return res.status(HTTP_STATUSES.NOT_FOUND).json({ error: 'No identity subject is linked to this account' });
+  const consent = await getConsentForUser(req.actor.id);
+  if (!consent) {
+    return res.status(HTTP_STATUSES.NOT_FOUND).json({ error: 'No identity subject found for this user' });
   }
-  const subjectId = req.user ? subject.id : req.actor.id;
-  const record = await getConsent(subjectId);
-  if (!record) {
-    return res.status(HTTP_STATUSES.NOT_FOUND).json({ error: 'No active consent record found' });
+  return res.status(HTTP_STATUSES.OK).json(consent);
+});
+
+/**
+ * POST /consent/enroll
+ * Create or update the signed-in user's voiceprint and grant consent for it.
+ */
+const enrollVoice = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    return res.status(HTTP_STATUSES.BAD_REQUEST).json({ error: 'An audio file is required' });
   }
-  return res.status(HTTP_STATUSES.OK).json(record);
+
+  const result = await enrollVoiceConsent({
+    ...req.body,
+    audioBuffer: req.file.buffer,
+    filename: req.file.originalname,
+  }, req.actor);
+
+  return res.status(HTTP_STATUSES.CREATED).json(result);
 });
 
 /**
@@ -84,4 +96,4 @@ const revoke = asyncHandler(async (req, res) => {
   return res.status(HTTP_STATUSES.OK).json(record);
 });
 
-module.exports = { grant, getMyConsent, update, revoke };
+module.exports = { grant, getMyConsent, enrollVoice, update, revoke };

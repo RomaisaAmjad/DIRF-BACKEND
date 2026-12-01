@@ -1,4 +1,7 @@
 jest.mock('../database/models', () => ({
+  IdentitySubject: {
+    findByPk: jest.fn(),
+  },
   Alert: {
     create: jest.fn(),
     findAll: jest.fn(),
@@ -7,12 +10,13 @@ jest.mock('../database/models', () => ({
   },
 }));
 
-const { Alert } = require('../database/models');
+const { Alert, IdentitySubject } = require('../database/models');
 const AlertService = require('../services/alertService');
 
 describe('AlertService persistence', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    IdentitySubject.findByPk.mockResolvedValue(null);
   });
 
   it('creates eligible alerts in the database model', async () => {
@@ -48,5 +52,17 @@ describe('AlertService persistence', () => {
       unread: 3,
     });
     expect(Alert.count).toHaveBeenCalledTimes(4);
+  });
+
+  it('resolves a subject ID to its owning user before querying alerts', async () => {
+    IdentitySubject.findByPk.mockResolvedValue({ userId: 'owner-user-id' });
+    Alert.findAll.mockResolvedValue([]);
+
+    await AlertService.getUserAlerts('subject-id');
+
+    expect(Alert.findAll).toHaveBeenCalledWith({
+      where: { user_id: 'owner-user-id' },
+      order: [['createdAt', 'DESC']],
+    });
   });
 });

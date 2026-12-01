@@ -1,6 +1,13 @@
-const { Alert } = require('../database/models');
+const { Alert, IdentitySubject } = require('../database/models');
 const { NotFoundError } = require('../errors/error-classes.error');
 const { DECISION_TYPES, SEVERITY_RULES } = require('../enums/decisionTypes');
+
+async function resolveUserId(userIdOrSubjectId) {
+  const subject = await IdentitySubject.findByPk(userIdOrSubjectId, {
+    attributes: ['userId'],
+  });
+  return subject?.userId || userIdOrSubjectId;
+}
 
 class AlertService {
   static _severityFromDecision(decision) {
@@ -13,9 +20,10 @@ class AlertService {
 
   static async createAlert(userId, decision, message = null) {
     if (!this.shouldTriggerAlert(decision)) return null;
+    const ownerUserId = await resolveUserId(userId);
 
     return Alert.create({
-      user_id: userId,
+      user_id: ownerUserId,
       decision,
       severity: this._severityFromDecision(decision),
       message,
@@ -24,15 +32,17 @@ class AlertService {
   }
 
   static async getUserAlerts(userId) {
+    const ownerUserId = await resolveUserId(userId);
     return Alert.findAll({
-      where: { user_id: userId },
+      where: { user_id: ownerUserId },
       order: [['createdAt', 'DESC']],
     });
   }
 
   static async getUnreadAlerts(userId) {
+    const ownerUserId = await resolveUserId(userId);
     return Alert.findAll({
-      where: { user_id: userId, is_read: false },
+      where: { user_id: ownerUserId, is_read: false },
       order: [['createdAt', 'DESC']],
     });
   }
@@ -46,7 +56,8 @@ class AlertService {
   }
 
   static async getAlertStats(userId) {
-    const where = { user_id: userId };
+    const ownerUserId = await resolveUserId(userId);
+    const where = { user_id: ownerUserId };
     const [total, critical, high, unread] = await Promise.all([
       Alert.count({ where }),
       Alert.count({ where: { ...where, severity: 'CRITICAL' } }),
