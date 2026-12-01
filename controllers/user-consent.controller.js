@@ -7,13 +7,35 @@ const {
   updateConsent,
   revokeConsent,
 } = require('../services/user-consent.service');
+const { ConsentRecord, IdentitySubject } = require('../database/models');
+const { ForbiddenError } = require('../errors/error-classes.error');
+
+async function assertConsentOwnership(req, consentId) {
+  if (req.actor?.type !== 'identity_subject') return;
+
+  const [subject, record] = await Promise.all([
+    IdentitySubject.findOne({ where: { userId: req.actor.id } }),
+    ConsentRecord.findByPk(consentId),
+  ]);
+  if (!subject || !record || record.subjectId !== subject.id) {
+    throw new ForbiddenError('You can only manage your own consent record');
+  }
+}
 
 /**
  * POST /consent
  * Grant consent for a subject with the chosen permission flags.
  */
 const grant = asyncHandler(async (req, res) => {
-  const record = await grantConsent(req.body, req.actor);
+  let values = req.body;
+  if (req.actor?.type === 'identity_subject') {
+    const subject = await IdentitySubject.findOne({ where: { userId: req.actor.id } });
+    if (!subject) {
+      throw new ForbiddenError('No identity subject is linked to this account');
+    }
+    values = { ...req.body, subjectId: subject.id };
+  }
+  const record = await grantConsent(values, req.actor);
   return res.status(HTTP_STATUSES.CREATED).json(record);
 });
 
@@ -53,6 +75,7 @@ const enrollVoice = asyncHandler(async (req, res) => {
  * Update the permission flags on an existing consent record.
  */
 const update = asyncHandler(async (req, res) => {
+  await assertConsentOwnership(req, req.params.id);
   const record = await updateConsent(req.params.id, req.body, req.actor);
   if (!record) {
     return res.status(HTTP_STATUSES.NOT_FOUND).json({ error: 'Consent record not found' });
@@ -65,6 +88,7 @@ const update = asyncHandler(async (req, res) => {
  * Revoke an existing consent record.
  */
 const revoke = asyncHandler(async (req, res) => {
+  await assertConsentOwnership(req, req.params.id);
   const record = await revokeConsent(req.params.id, req.actor);
   if (!record) {
     return res.status(HTTP_STATUSES.NOT_FOUND).json({ error: 'Consent record not found' });

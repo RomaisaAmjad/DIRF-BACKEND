@@ -3,7 +3,7 @@
 This reference guide provides ready-to-copy `curl` commands and sample JSON responses for:
 1. **Text Verification** (`POST /api/text-verify`) — ALLOW & DENY examples
 2. **Voice Clone Verification** (`POST /api/clone-detection/verify`)
-3. **Voice Embedding Offline Fallback** configuration
+3. **Voice Embedding Service** behavior during outages
 
 ---
 
@@ -40,7 +40,7 @@ All protected verification endpoints require client application credentials:
 
 #### cURL Request
 ```bash
-curl -X POST http://localhost:5000/api/text-verify \
+curl -X POST http://localhost:5001/api/text-verify \
   -H "Content-Type: application/json" \
   -H "x-api-key: your-client-api-key" \
   -H "x-api-secret: your-client-api-secret" \
@@ -79,7 +79,7 @@ curl -X POST http://localhost:5000/api/text-verify \
 
 #### cURL Request
 ```bash
-curl -X POST http://localhost:5000/api/text-verify \
+curl -X POST http://localhost:5001/api/text-verify \
   -H "Content-Type: application/json" \
   -H "x-api-key: your-client-api-key" \
   -H "x-api-secret: your-client-api-secret" \
@@ -121,7 +121,7 @@ Analyzes an uploaded audio sample against enrolled identity subject voice embedd
 
 #### cURL Request
 ```bash
-curl -X POST http://localhost:5000/api/clone-detection/verify \
+curl -X POST http://localhost:5001/api/clone-detection/verify \
   -H "x-api-key: your-client-api-key" \
   -H "x-api-secret: your-client-api-secret" \
   -F "file=@sample_voice_clip.wav"
@@ -162,14 +162,7 @@ curl -X POST http://localhost:5000/api/clone-detection/verify \
 
 ---
 
-## 3. Voice Embedding Test Fallback
+## 3. Voice Embedding Service Outages
 
-Automated tests may use a deterministic, L2-normalized 192-dimensional vector seeded from the SHA-256 digest of the audio bytes when the FastAPI SpeechBrain service is unreachable. The same bytes always produce the same vector. This fallback is disabled outside `NODE_ENV=test`, and voice enrollment disables it even in tests.
-
-The test fallback can be disabled with:
-  ```env
-  VOICE_EMBEDDING_FALLBACK=false
-  ```
-
-Live requests fail with `503 Service Unavailable` when the SpeechBrain service cannot create an embedding.
+Voice enrollment and verification fail explicitly when the external FastAPI SpeechBrain service cannot create an embedding. The API does not synthesize embeddings or issue a verification decision during an outage. Invalid upstream responses return `502 Bad Gateway`.
 

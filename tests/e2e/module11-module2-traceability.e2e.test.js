@@ -156,6 +156,38 @@ describe('Module 11 <-> Module 2 E2E Traceability (Real Database)', () => {
     });
   }, 15000);
 
+  it('ignores a closer voice embedding without valid consent', async () => {
+    const requestVector = createUniqueVector(Date.now());
+    const slightlyDifferentVector = requestVector.map((value, index) => value + (index === 0 ? 0.01 : 0));
+    const norm = Math.hypot(...slightlyDifferentVector);
+    const consentedVector = slightlyDifferentVector.map((value) => value / norm);
+    const subject = await createSubjectWithEmbedding('consented-near-match', consentedVector);
+    const unconsentedSubject = await db.IdentitySubject.create({
+      externalRef: `e2e-subject-unconsented-${Date.now()}`,
+      displayName: 'Unconsented E2E Subject',
+    });
+    testSubjects.push(unconsentedSubject);
+
+    await db.sequelize.query(
+      'UPDATE "IdentitySubjects" SET "voiceEmbedding" = CAST(:emb AS vector) WHERE "id" = :id',
+      { replacements: { emb: `[${requestVector.join(',')}]`, id: unconsentedSubject.id } }
+    );
+
+    createVoiceEmbedding.mockResolvedValueOnce({
+      embedding: requestVector,
+      model: { name: 'speechbrain/spkrec-ecapa-voxceleb', version: 'v1' },
+    });
+
+    const response = await request(app)
+      .post('/api/clone-detection/verify')
+      .set(authHeaders)
+      .attach('file', Buffer.from('dummy audio content'), 'audio.wav');
+
+    expect(response.status).toBe(200);
+    expect(response.body.subjectId).toBe(subject.id);
+    expect(response.body.decision).toBe('ALLOW');
+  }, 15000);
+
   it('2. Multi-link chain: returns full chain in newest-first order', async () => {
     const subject = await createSubjectWithEmbedding('multi', vector2);
 

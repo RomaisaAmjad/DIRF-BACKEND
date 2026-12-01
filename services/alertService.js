@@ -1,10 +1,9 @@
-'use strict';
-
+const { Alert, IdentitySubject } = require('../database/models');
+const { NotFoundError } = require('../errors/error-classes.error');
 const { DECISION_TYPES, SEVERITY_RULES } = require('../enums/decisionTypes');
-const db = require('../database/models');
 
 async function resolveUserId(userIdOrSubjectId) {
-  const subject = await db.IdentitySubject.findByPk(userIdOrSubjectId, {
+  const subject = await IdentitySubject.findByPk(userIdOrSubjectId, {
     attributes: ['userId'],
   });
   return subject?.userId || userIdOrSubjectId;
@@ -20,74 +19,53 @@ class AlertService {
   }
 
   static async createAlert(userId, decision, message = null) {
-    if (!this.shouldTriggerAlert(decision)) {
-      return null;
-    }
-    const severity = this._severityFromDecision(decision);
+    if (!this.shouldTriggerAlert(decision)) return null;
+    const ownerUserId = await resolveUserId(userId);
 
-    if (!db?.Alert) {
-      throw new Error('Alert persistence is unavailable');
-    }
-
-    return db.Alert.create({
-      user_id: userId,
+    return Alert.create({
+      user_id: ownerUserId,
       decision,
-      severity,
+      severity: this._severityFromDecision(decision),
       message,
       is_read: false,
     });
   }
 
   static async getUserAlerts(userId) {
-    if (!db?.Alert) {
-      throw new Error('Alert persistence is unavailable');
-    }
     const ownerUserId = await resolveUserId(userId);
-    return db.Alert.findAll({
+    return Alert.findAll({
       where: { user_id: ownerUserId },
-      order: [['created_at', 'DESC']],
+      order: [['createdAt', 'DESC']],
     });
   }
 
   static async getUnreadAlerts(userId) {
-    if (!db?.Alert) {
-      throw new Error('Alert persistence is unavailable');
-    }
     const ownerUserId = await resolveUserId(userId);
-    return db.Alert.findAll({
+    return Alert.findAll({
       where: { user_id: ownerUserId, is_read: false },
-      order: [['created_at', 'DESC']],
+      order: [['createdAt', 'DESC']],
     });
   }
 
   static async markAsRead(alertId) {
-    if (db?.Alert) {
-      try {
-        const alert = await db.Alert.findByPk(alertId);
-        if (alert) {
-          alert.is_read = true;
-          await alert.save();
-          return alert;
-        }
-      } catch (err) {
-        console.error('Failed to mark alert as read in DB:', err.message);
-      }
-    }
-    return { id: alertId, is_read: true };
+    const alert = await Alert.findByPk(alertId);
+    if (!alert) throw new NotFoundError('Alert');
+
+    await alert.update({ is_read: true });
+    return alert;
   }
 
   static async getAlertStats(userId) {
-    if (!db?.Alert) {
-      throw new Error('Alert persistence is unavailable');
-    }
     const ownerUserId = await resolveUserId(userId);
-    const userAlerts = await db.Alert.findAll({ where: { user_id: ownerUserId } });
-    return {
-      total: userAlerts.length,
-      critical: userAlerts.filter((a) => a.severity === 'CRITICAL').length,
-      high: userAlerts.filter((a) => a.severity === 'HIGH').length,
-      unread: userAlerts.filter((a) => !a.is_read).length,
-    };
+    const where = { user_id: ownerUserId };
+    const [total, critical, high, unread] = await Promise.all([
+      Alert.count({ where }),
+      Alert.count({ where: { ...where, severity: 'CRITICAL' } }),
+      Alert.count({ where: { ...where, severity: 'HIGH' } }),
+      Alert.count({ where: { ...where, is_read: false } }),
+    ]);
+
+    return { total, critical, high, unread };
   }
 }
 

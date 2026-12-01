@@ -1,6 +1,5 @@
-const jwt = require('jsonwebtoken');
-const { User, ClientApplication } = require('../database/models');
-const { comparePassword } = require('../utils/hash-password.util');
+const { User } = require('../database/models');
+const { verifyLoginToken } = require('../utils/auth-jwt.util');
 
 async function resolveActor(req) {
   const header = req.headers.authorization || '';
@@ -45,11 +44,16 @@ async function resolveActor(req) {
 
 async function authenticateUser(req, res, next) {
   try {
-    const actor = await resolveActor(req);
-    if (!actor) {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-    req.actor = actor;
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    if (!token) return res.status(401).json({ error: 'Unauthorized' });
+    const payload = verifyLoginToken(token);
+    const user = await User.findByPk(payload.user_id || payload.userId || payload.id);
+    if (!user || !user.isActive) return res.status(401).json({ error: 'Unauthorized' });
+    req.actor = {
+      type: user.role === 'staff' || user.role === 'admin' ? 'staff' : 'identity_subject',
+      id: user.id,
+    };
     next();
   } catch {
     return res.status(401).json({ error: 'Unauthorized' });

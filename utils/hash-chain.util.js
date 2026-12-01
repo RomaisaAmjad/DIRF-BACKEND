@@ -43,6 +43,14 @@ function verifyChain(logs) {
   for (let i = 0; i < logs.length; i++) {
     const entry = logs[i];
 
+    if (i === 0 && entry.previousHash !== '0'.repeat(64)) {
+      return {
+        valid: false,
+        brokenAtId: entry.id,
+        reason: 'First entry does not reference the genesis hash',
+      };
+    }
+
     const expectedHash = computeEntryHash({
       action: entry.action,
       entityType: entry.entityType,

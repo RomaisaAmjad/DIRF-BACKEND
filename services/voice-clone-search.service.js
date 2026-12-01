@@ -7,10 +7,20 @@ async function findClosestVoiceSubject(embedding) {
   }
 
   const [rows] = await sequelize.query(
-    `SELECT "id", 1 - ("voiceEmbedding" <=> CAST(:embedding AS vector)) AS "similarity"
-     FROM "IdentitySubjects"
-     WHERE "voiceEmbedding" IS NOT NULL
-     ORDER BY "voiceEmbedding" <=> CAST(:embedding AS vector)
+    `SELECT subject."id",
+            1 - (subject."voiceEmbedding" <=> CAST(:embedding AS vector)) AS "similarity"
+     FROM "IdentitySubjects" AS subject
+     WHERE subject."voiceEmbedding" IS NOT NULL
+       AND EXISTS (
+         SELECT 1
+         FROM "ConsentRecords" AS consent
+         WHERE consent."subjectId" = subject."id"
+           AND consent."status" = 'granted'
+           AND consent."allowVoiceVerification" = true
+           AND consent."revokedAt" IS NULL
+           AND (consent."expiresAt" IS NULL OR consent."expiresAt" > NOW())
+       )
+     ORDER BY subject."voiceEmbedding" <=> CAST(:embedding AS vector)
      LIMIT 1`,
     { replacements: { embedding: `[${embedding.join(',')}]` } }
   );

@@ -87,6 +87,24 @@ describe('Phase 1 Unit Tests: Modules 1 & 3 Foundation', () => {
       const intact = verifyChain([log1, log2]);
       expect(intact.valid).toBe(true);
 
+      const alternateGenesis = 'f'.repeat(64);
+      const unrootedLog1 = {
+        ...log1,
+        previousHash: alternateGenesis,
+        hash: computeEntryHash({
+          action: log1.action,
+          entityType: log1.entityType,
+          entityId: log1.entityId,
+          actorType: log1.actorType,
+          actorId: log1.actorId,
+          details: log1.details,
+          previousHash: alternateGenesis,
+        }),
+      };
+      const unrootedResult = verifyChain([unrootedLog1]);
+      expect(unrootedResult.valid).toBe(false);
+      expect(unrootedResult.brokenAtId).toBe(1);
+
       // Tampered chain (modifying log1 data without updating hash)
       const tamperedLog1 = { ...log1, details: { status: 'tampered-data' } };
       const tamperedResult = verifyChain([tamperedLog1, log2]);

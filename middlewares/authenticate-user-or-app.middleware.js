@@ -1,6 +1,6 @@
-const jwt = require('jsonwebtoken');
 const { User, ClientApplication } = require('../database/models');
 const { comparePassword } = require('../utils/hash-password.util');
+const { verifyLoginToken } = require('../utils/auth-jwt.util');
 
 /**
  * Hybrid authentication middleware:
@@ -45,7 +45,7 @@ module.exports = async function authenticateUserOrApp(req, res, next) {
     if (header.startsWith('Bearer ')) {
       const token = header.slice(7);
       try {
-        const payload = jwt.verify(token, process.env.JWT_SECRET || 'development-secret');
+        const payload = verifyLoginToken(token);
         const userId = payload.user_id || payload.userId || payload.id || payload.sub;
         const user = await User.findByPk(userId);
         if (user && user.isActive) {

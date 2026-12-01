@@ -15,6 +15,7 @@ module.exports = (sequelize, DataTypes) => {
   }
   User.init({
     id: { type: DataTypes.UUID, defaultValue: DataTypes.UUIDV4, primaryKey: true },
+    fullName: { type: DataTypes.STRING(255), allowNull: true },
     email: { type: DataTypes.CITEXT, allowNull: false, unique: true },
     passwordHash: { type: DataTypes.STRING, allowNull: false },
     role: { type: DataTypes.ENUM('identity_subject', 'staff', 'admin'), defaultValue: 'identity_subject' },

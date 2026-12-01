@@ -8,7 +8,19 @@ class BaseError extends Error {
 
 class DatabaseConnectionError extends BaseError {
     constructor(message = 'Failed to connect to the database') {
-        super(message, 'DatabaseConnectionError', 500);
+        super(message, 'DatabaseConnectionError', 503);
+    }
+}
+
+class ServiceUnavailableError extends BaseError {
+    constructor(message = 'Service unavailable') {
+        super(message, 'ServiceUnavailableError', 503);
+    }
+}
+
+class BadGatewayError extends BaseError {
+    constructor(message = 'Upstream service returned an invalid response') {
+        super(message, 'BadGatewayError', 502);
     }
 }
 
@@ -73,6 +85,8 @@ module.exports = {
     BaseError,
     AppError,
     DatabaseConnectionError,
+    ServiceUnavailableError,
+    BadGatewayError,
     ValidationError,
     AuthenticationError,
     NotFoundError,

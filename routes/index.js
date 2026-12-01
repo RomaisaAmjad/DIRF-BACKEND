@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { sequelize } = require('../database/models');
 
 // Import routes
 const authRoutes = require('./auth.route');
@@ -39,9 +40,29 @@ router.use('/royalties', royaltyRoutes);
 // Text Verification
 router.use('/text-verify', textVerificationRoutes);
 
-// Health check endpoint
-router.get('/health', (req, res) => {
+// Liveness is process-only; readiness includes the database dependency.
+router.get('/health/live', (req, res) => {
   res.json({ status: 'ok', service: 'Aegis DIRF Gateway', timestamp: new Date().toISOString() });
+});
+
+router.get('/health', async (req, res) => {
+  try {
+    await sequelize.authenticate();
+    return res.json({
+      status: 'ok',
+      service: 'Aegis DIRF Gateway',
+      dependencies: { database: 'ok' },
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('Backend readiness check failed:', error.name);
+    return res.status(503).json({
+      status: 'degraded',
+      service: 'Aegis DIRF Gateway',
+      dependencies: { database: 'unavailable' },
+      timestamp: new Date().toISOString(),
+    });
+  }
 });
 
 // API Root / Discovery Directory
@@ -49,7 +70,6 @@ router.get('/', (req, res) => {
   res.json({
     name: 'Aegis (DIRF Gateway) Unified API',
     version: '1.0.0',
-    status: 'operational',
     endpoints: {
       auth: '/api/auth',
       consent: '/api/consent',
@@ -63,6 +83,7 @@ router.get('/', (req, res) => {
       behavioralMemory: '/api/behavioral-memory',
       royalties: '/api/royalties',
       health: '/api/health',
+      liveness: '/api/health/live',
     },
   });
 });

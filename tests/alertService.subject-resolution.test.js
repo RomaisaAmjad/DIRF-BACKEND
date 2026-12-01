@@ -4,6 +4,7 @@ jest.mock('../database/models', () => ({
   },
   Alert: {
     findAll: jest.fn(),
+    count: jest.fn(),
   },
 }));
 
@@ -21,16 +22,22 @@ describe('AlertService subject lookups', () => {
       { severity: 'HIGH', is_read: false },
       { severity: 'CRITICAL', is_read: true },
     ]);
+    Alert.count
+      .mockResolvedValueOnce(2)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(1)
+      .mockResolvedValueOnce(1);
 
     await AlertService.getUserAlerts('subject-id');
     const stats = await AlertService.getAlertStats('subject-id');
 
     expect(Alert.findAll).toHaveBeenNthCalledWith(1, {
       where: { user_id: 'user-id' },
-      order: [['created_at', 'DESC']],
+      order: [['createdAt', 'DESC']],
     });
-    expect(Alert.findAll).toHaveBeenNthCalledWith(2, {
-      where: { user_id: 'user-id' },
+    expect(Alert.count).toHaveBeenNthCalledWith(1, { where: { user_id: 'user-id' } });
+    expect(Alert.count).toHaveBeenNthCalledWith(2, {
+      where: { user_id: 'user-id', severity: 'CRITICAL' },
     });
     expect(stats).toEqual({ total: 2, critical: 1, high: 1, unread: 1 });
   });
