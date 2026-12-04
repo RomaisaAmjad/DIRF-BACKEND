@@ -67,6 +67,7 @@ describe('voice consent enrollment', () => {
       expect.objectContaining({
         replacements: expect.objectContaining({
           embedding: `[${VECTOR.join(',')}]`,
+          capturedAt: expect.any(Date),
           subjectId: SUBJECT_ID,
         }),
       })
