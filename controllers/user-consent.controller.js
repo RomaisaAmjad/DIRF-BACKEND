@@ -4,6 +4,7 @@ const {
   grantConsent,
   getConsentForUser,
   enrollVoiceConsent,
+  updateVoiceprint,
   updateConsent,
   revokeConsent,
 } = require('../services/user-consent.service');
@@ -71,6 +72,24 @@ const enrollVoice = asyncHandler(async (req, res) => {
 });
 
 /**
+ * POST /consent/voice
+ * Update the signed-in user's voiceprint without creating a new consent record.
+ */
+const updateVoice = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    return res.status(HTTP_STATUSES.BAD_REQUEST).json({ error: 'An audio file is required' });
+  }
+
+  const result = await updateVoiceprint({
+    audioBuffer: req.file.buffer,
+    filename: req.file.originalname,
+    consentId: req.body?.consentId || null,
+  }, req.actor);
+
+  return res.status(HTTP_STATUSES.OK).json(result);
+});
+
+/**
  * PATCH /consent/:id
  * Update the permission flags on an existing consent record.
  */
@@ -96,4 +115,4 @@ const revoke = asyncHandler(async (req, res) => {
   return res.status(HTTP_STATUSES.OK).json(record);
 });
 
-module.exports = { grant, getMyConsent, enrollVoice, update, revoke };
+module.exports = { grant, getMyConsent, enrollVoice, updateVoice, update, revoke };

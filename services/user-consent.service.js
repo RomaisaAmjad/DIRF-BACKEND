@@ -100,6 +100,44 @@ function parseConsentBoolean(value, fieldName) {
   throw new BaseError(`${fieldName} must be true or false`, 'VoiceEnrollmentError', 400);
 }
 
+async function generateValidatedVoiceEmbedding(audioBuffer, filename) {
+  const embeddingResult = await createVoiceEmbedding(
+    audioBuffer,
+    filename,
+    { allowFallback: false }
+  );
+  const embedding = embeddingResult.embedding;
+  if (
+    embeddingResult.isFallback
+    || !Array.isArray(embedding)
+    || embedding.length !== 192
+    || !embedding.every(value => Number.isFinite(value))
+  ) {
+    throw new BaseError(
+      'Voice embedding service returned an invalid embedding',
+      'VoiceEnrollmentError',
+      502
+    );
+  }
+  return { embedding, model: embeddingResult.model };
+}
+
+async function persistVoiceEmbedding(subjectId, embedding, transaction = null) {
+  const capturedAt = new Date();
+  await sequelize.query(
+    'UPDATE "IdentitySubjects" SET "voiceEmbedding" = CAST(:embedding AS vector), "dataCapturedAt" = :capturedAt, "updatedAt" = :updatedAt WHERE "id" = :subjectId',
+    {
+      replacements: {
+        embedding: `[${embedding.join(',')}]`,
+        capturedAt,
+        updatedAt: capturedAt,
+        subjectId,
+      },
+      ...(transaction ? { transaction } : {}),
+    }
+  );
+}
+
 async function enrollVoiceConsent(values, actor = {}) {
   if (actor.type !== 'identity_subject' || !actor.id) {
     throw new BaseError('A signed-in user account is required', 'VoiceEnrollmentError', 401);
@@ -118,24 +156,10 @@ async function enrollVoiceConsent(values, actor = {}) {
     }
   }
 
-  const embeddingResult = await createVoiceEmbedding(
+  const { embedding, model } = await generateValidatedVoiceEmbedding(
     values.audioBuffer,
-    values.filename,
-    { allowFallback: false }
+    values.filename
   );
-  const embedding = embeddingResult.embedding;
-  if (
-    embeddingResult.isFallback
-    || !Array.isArray(embedding)
-    || embedding.length !== 192
-    || !embedding.every(value => Number.isFinite(value))
-  ) {
-    throw new BaseError(
-      'Voice embedding service returned an invalid embedding',
-      'VoiceEnrollmentError',
-      502
-    );
-  }
 
   const transaction = await sequelize.transaction();
   try {
@@ -148,34 +172,7 @@ async function enrollVoiceConsent(values, actor = {}) {
       transaction,
     });
 
-    // await sequelize.query(
-    //   'UPDATE "IdentitySubjects" SET "voiceEmbedding" = CAST(:embedding AS vector), "updatedAt" = :updatedAt WHERE "id" = :subjectId',
-    //   {
-    //     replacements: {
-    //       embedding: `[${embedding.join(',')}]`,
-    //       updatedAt: new Date(),
-    //       subjectId: subject.id,
-    //     },
-    //     transaction,
-    //   }
-    // );
-
-
-    const capturedAt = new Date();
-
-await sequelize.query(
-  'UPDATE "IdentitySubjects" SET "voiceEmbedding" = CAST(:embedding AS vector), "dataCapturedAt" = :capturedAt, "updatedAt" = :updatedAt WHERE "id" = :subjectId',
-  {
-    replacements: {
-      embedding: `[${embedding.join(',')}]`,
-      capturedAt,
-      updatedAt: capturedAt,
-      subjectId: subject.id,
-    },
-    transaction,
-  }
-);
-
+    await persistVoiceEmbedding(subject.id, embedding, transaction);
 
     const record = await grantConsent(
       {
@@ -188,11 +185,49 @@ await sequelize.query(
     );
 
     await transaction.commit();
-    return { subjectId: subject.id, record, model: embeddingResult.model };
+    return { subjectId: subject.id, record, model };
   } catch (error) {
     await transaction.rollback();
     throw error;
   }
+}
+
+/**
+ * Update the signed-in user's voiceprint without creating a new consent record.
+ */
+async function updateVoiceprint({ audioBuffer, filename, consentId = null }, actor = {}) {
+  if (actor.type !== 'identity_subject' || !actor.id) {
+    throw new BaseError('A signed-in user account is required', 'VoiceEnrollmentError', 401);
+  }
+
+  const subject = await IdentitySubject.findOne({ where: { userId: actor.id } });
+  if (!subject) {
+    throw new BaseError('No identity subject found for this user', 'VoiceEnrollmentError', 404);
+  }
+
+  if (consentId) {
+    const ownedConsent = await ConsentRecord.findOne({
+      where: { id: consentId, subjectId: subject.id },
+      attributes: ['id'],
+    });
+    if (!ownedConsent) {
+      throw new BaseError('You can only update voiceprint for your own consent record', 'ForbiddenError', 403);
+    }
+  }
+
+  const { embedding, model } = await generateValidatedVoiceEmbedding(audioBuffer, filename);
+  await persistVoiceEmbedding(subject.id, embedding);
+
+  await createAuditLog({
+    action: 'voice.updated',
+    entityType: consentId ? 'ConsentRecord' : 'IdentitySubject',
+    entityId: consentId || subject.id,
+    actorType: actor.type,
+    actorId: actor.id,
+    details: { subjectId: subject.id, model },
+  });
+
+  return { subjectId: subject.id, consentId: consentId || null, model };
 }
 
 /**
@@ -225,16 +260,23 @@ async function updateConsent(id, values, actor = {}) {
     updatedPermissions.allowCommercialUse ? 'commercial:license' : null,
   ].filter(Boolean).join(',') || 'voice_clone';
 
+  const nextExpiresAt = values.expiresAt !== undefined ? new Date(values.expiresAt) : record.expiresAt;
+
   const { token, jti } = signConsentToken({
     subjectId: record.subjectId,
     requestingAppId,
     scope,
     ...updatedPermissions,
-    expiresAt: record.expiresAt,
+    expiresAt: nextExpiresAt,
   });
 
   await record.update(
-    { ...updatedPermissions, jwtToken: token, jwtJti: jti },
+    {
+      ...updatedPermissions,
+      ...(values.expiresAt !== undefined ? { expiresAt: nextExpiresAt } : {}),
+      jwtToken: token,
+      jwtJti: jti,
+    },
     actorOptions(actor)
   );
 
@@ -244,7 +286,13 @@ async function updateConsent(id, values, actor = {}) {
     entityId: record.id,
     actorType: actor.type || 'system',
     actorId: actor.id || null,
-    details: { updatedFields: updatedPermissions, jwtJti: jti },
+    details: {
+      updatedFields: {
+        ...updatedPermissions,
+        ...(values.expiresAt !== undefined ? { expiresAt: nextExpiresAt } : {}),
+      },
+      jwtJti: jti,
+    },
   });
 
   return record;
@@ -293,6 +341,7 @@ module.exports = {
   getConsent,
   getConsentForUser,
   enrollVoiceConsent,
+  updateVoiceprint,
   updateConsent,
   revokeConsent,
 };

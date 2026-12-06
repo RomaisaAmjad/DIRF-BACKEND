@@ -15,13 +15,14 @@ const grantConsentSchema = Joi.object({
 });
 
 /**
- * Schema for updating permission flags on an existing consent record.
- * At least one flag must be provided.
+ * Schema for updating permission flags or expiry on an existing consent record.
+ * At least one field must be provided.
  */
 const updateConsentSchema = Joi.object({
   allowVoiceVerification: Joi.boolean(),
   allowAiTraining: Joi.boolean(),
   allowCommercialUse: Joi.boolean(),
+  expiresAt: Joi.date().iso().greater('now').optional(),
 }).min(1);
 
 module.exports = { grantConsentSchema, updateConsentSchema };
