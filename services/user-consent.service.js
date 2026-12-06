@@ -148,17 +148,34 @@ async function enrollVoiceConsent(values, actor = {}) {
       transaction,
     });
 
-    await sequelize.query(
-      'UPDATE "IdentitySubjects" SET "voiceEmbedding" = CAST(:embedding AS vector), "updatedAt" = :updatedAt WHERE "id" = :subjectId',
-      {
-        replacements: {
-          embedding: `[${embedding.join(',')}]`,
-          updatedAt: new Date(),
-          subjectId: subject.id,
-        },
-        transaction,
-      }
-    );
+    // await sequelize.query(
+    //   'UPDATE "IdentitySubjects" SET "voiceEmbedding" = CAST(:embedding AS vector), "updatedAt" = :updatedAt WHERE "id" = :subjectId',
+    //   {
+    //     replacements: {
+    //       embedding: `[${embedding.join(',')}]`,
+    //       updatedAt: new Date(),
+    //       subjectId: subject.id,
+    //     },
+    //     transaction,
+    //   }
+    // );
+
+
+    const capturedAt = new Date();
+
+await sequelize.query(
+  'UPDATE "IdentitySubjects" SET "voiceEmbedding" = CAST(:embedding AS vector), "dataCapturedAt" = :capturedAt, "updatedAt" = :updatedAt WHERE "id" = :subjectId',
+  {
+    replacements: {
+      embedding: `[${embedding.join(',')}]`,
+      capturedAt,
+      updatedAt: capturedAt,
+      subjectId: subject.id,
+    },
+    transaction,
+  }
+);
+
 
     const record = await grantConsent(
       {
