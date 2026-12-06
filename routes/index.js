@@ -19,6 +19,11 @@ const alertRoutes = require('./alertRoutes');
 const royaltyRoutes = require('./royalty.route');
 // Text Verification
 const textVerificationRoutes = require('./text-verification.route');
+// Module 13: Exfiltration Detection & Active Defense
+const exfiltrationRoutes = require('./exfiltration.route');
+const exfiltrationMonitor = require('../middlewares/exfiltration-monitor.middleware');
+
+router.use(exfiltrationMonitor);
 
 // Use routes
 router.use('/auth', authRoutes);
@@ -39,6 +44,8 @@ router.use('/alerts', alertRoutes);
 router.use('/royalties', royaltyRoutes);
 // Text Verification
 router.use('/text-verify', textVerificationRoutes);
+// Module 13: Exfiltration Detection & Active Defense
+router.use('/exfiltration', exfiltrationRoutes);
 
 // Liveness is process-only; readiness includes the database dependency.
 router.get('/health/live', (req, res) => {
@@ -82,6 +89,7 @@ router.get('/', (req, res) => {
       assetRights: '/api/asset-rights',
       behavioralMemory: '/api/behavioral-memory',
       royalties: '/api/royalties',
+      exfiltration: '/api/exfiltration',
       health: '/api/health',
       liveness: '/api/health/live',
     },
