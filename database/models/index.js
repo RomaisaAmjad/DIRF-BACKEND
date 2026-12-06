@@ -80,6 +80,22 @@ Object.keys(db).forEach(modelName => {
   }
 });
 
+// Additive Module 6 associations so Module 1 models stay untouched.
+if (db.DeletionRequest) {
+  if (db.IdentitySubject && typeof db.IdentitySubject.hasMany === 'function') {
+    db.IdentitySubject.hasMany(db.DeletionRequest, {
+      foreignKey: 'subjectId',
+      as: 'deletionRequests',
+    });
+  }
+  if (db.User && typeof db.User.hasMany === 'function') {
+    db.User.hasMany(db.DeletionRequest, {
+      foreignKey: 'userId',
+      as: 'deletionRequests',
+    });
+  }
+}
+
 db.sequelize = sequelize;
 db.Sequelize = Sequelize;
 
