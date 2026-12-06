@@ -55,7 +55,10 @@ module.exports = (sequelize, DataTypes) => {
       };
       if (operation !== 'DELETE') values.newData = this.toJSON();
       if (operation !== 'INSERT') values.oldData = this._previousDataValues;
-      await DataAccessLog.create(values);
+      await DataAccessLog.create(
+        values,
+        options && options.transaction ? { transaction: options.transaction } : {}
+      );
     } catch (error) {
       console.error('Failed to write consent data access log:', error.message);
     }
