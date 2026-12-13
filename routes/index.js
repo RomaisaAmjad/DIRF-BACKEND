@@ -20,6 +20,13 @@ const royaltyRoutes = require('./royalty.route');
 const clientApplicationRoutes = require('./client-application.route');
 // Text Verification
 const textVerificationRoutes = require('./text-verification.route');
+// Module 13: Exfiltration Detection & Active Defense
+const exfiltrationRoutes = require('./exfiltration.route');
+const exfiltrationMonitor = require('../middlewares/exfiltration-monitor.middleware');
+
+router.use(exfiltrationMonitor);
+// Module 6: User Memory & Data Rights
+const userMemoryRoutes = require('./user-memory.route');
 
 // Use routes
 router.use('/auth', authRoutes);
@@ -41,6 +48,10 @@ router.use('/royalties', royaltyRoutes);
 router.use('/client-applications', clientApplicationRoutes);
 // Text Verification
 router.use('/text-verify', textVerificationRoutes);
+// Module 13: Exfiltration Detection & Active Defense
+router.use('/exfiltration', exfiltrationRoutes);
+// Module 6: User Memory & Data Rights
+router.use('/user-memory', userMemoryRoutes);
 
 // Liveness is process-only; readiness includes the database dependency.
 router.get('/health/live', (req, res) => {
@@ -83,8 +94,10 @@ router.get('/', (req, res) => {
       training: '/api/training',
       assetRights: '/api/asset-rights',
       behavioralMemory: '/api/behavioral-memory',
+      userMemory: '/api/user-memory/me',
       royalties: '/api/royalties',
       clientApplications: '/api/client-applications',
+      exfiltration: '/api/exfiltration',
       health: '/api/health',
       liveness: '/api/health/live',
     },

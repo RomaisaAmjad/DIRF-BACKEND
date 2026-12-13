@@ -6,7 +6,7 @@ const authenticateUserOrApp = require('../middlewares/authenticate-user-or-app.m
 const authenticateIdentityUser = require('../middlewares/authenticate-identity-user.middleware');
 const validateRequest = require('../middlewares/validate-request.middleware');
 const { grantConsentSchema, updateConsentSchema } = require('../schemas/consent.schema');
-const { grant, getMyConsent, enrollVoice, update, revoke } = require('../controllers/user-consent.controller');
+const { grant, getMyConsent, enrollVoice, updateVoice, update, revoke } = require('../controllers/user-consent.controller');
 
 const MAX_AUDIO_SIZE = 25 * 1024 * 1024;
 const allowedAudioTypes = new Set(['audio/wav', 'audio/x-wav', 'audio/mpeg', 'audio/mp3', 'audio/flac', 'audio/ogg']);
@@ -50,6 +50,12 @@ router.get('/me', authenticateIdentityUser, getMyConsent);
  * Enroll the authenticated user's voice and grant consent for that subject.
  */
 router.post('/enroll', authenticateIdentityUser, parseAudioUpload, enrollVoice);
+
+/**
+ * POST /api/consent/voice
+ * Update the authenticated user's voiceprint.
+ */
+router.post('/voice', authenticateIdentityUser, parseAudioUpload, updateVoice);
 
 /**
  * PATCH /api/consent/:id

@@ -14,7 +14,7 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 try:
     from speechbrain.inference.speaker import EncoderClassifier
 except ImportError:
-    from speechbrain.pretrained import EncoderClassifier
+    from speechbrain.pretrained import EncoderClassifier  # pyright: ignore[reportMissingImports]
 from speechbrain.utils.fetching import LocalStrategy
 
 
