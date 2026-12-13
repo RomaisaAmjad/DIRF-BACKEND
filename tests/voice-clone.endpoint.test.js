@@ -127,16 +127,34 @@ describe('POST /api/clone-detection/verify', () => {
     expect(recordCommercialUsage).not.toHaveBeenCalled();
   });
 
-  it('requires an idempotency key for commercial client applications', async () => {
+  it('requires an idempotency key only when the request is marked commercial', async () => {
     mockCommercialUseEnabled = true;
 
     const response = await request(app)
       .post('/api/clone-detection/verify')
+      .field('isCommercial', 'true')
       .attach('file', Buffer.from('audio'), 'sample.wav');
 
     expect(response.status).toBe(400);
     expect(response.body.message).toMatch(/Idempotency-Key/i);
     expect(createVoiceEmbedding).not.toHaveBeenCalled();
+  });
+
+  it('allows a non-commercial verification from a commercial-enabled app without an idempotency key', async () => {
+    mockCommercialUseEnabled = true;
+
+    const response = await request(app)
+      .post('/api/clone-detection/verify')
+      .field('isCommercial', 'false')
+      .attach('file', Buffer.from('audio'), 'sample.wav');
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      subjectId: SUBJECT_ID,
+      match: true,
+      decision: 'ALLOW',
+    });
+    expect(recordCommercialUsage).not.toHaveBeenCalled();
   });
 
   it('keeps commercial use separate from ALLOW and records eligible usage idempotently', async () => {
@@ -157,7 +175,7 @@ describe('POST /api/clone-detection/verify', () => {
     const response = await request(app)
       .post('/api/clone-detection/verify')
       .set('Idempotency-Key', 'voice-event-test-00001')
-      .field('isCommercial', 'false')
+      .field('isCommercial', 'true')
       .attach('file', Buffer.from('audio'), 'sample.wav');
 
     expect(response.status).toBe(200);
@@ -185,6 +203,7 @@ describe('POST /api/clone-detection/verify', () => {
     const response = await request(app)
       .post('/api/clone-detection/verify')
       .set('Idempotency-Key', 'voice-event-test-00002')
+      .field('isCommercial', 'true')
       .attach('file', Buffer.from('audio'), 'sample.wav');
 
     expect(response.status).toBe(403);

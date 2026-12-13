@@ -16,7 +16,7 @@ function getCommercialRequestContext(req) {
     throw new ForbiddenError('This client application is not enabled for commercial use');
   }
 
-  if (!appHasCommercialCapability) return { isCommercial: false, idempotencyKey: null };
+  if (!requestedCommercial) return { isCommercial: false, idempotencyKey: null };
 
   const idempotencyKey = req.get
     ? req.get('Idempotency-Key')
