@@ -49,6 +49,7 @@ function makePolicyRecord(overrides = {}) {
     subjectId: SUBJECT_A_ID,
     allowResale: false,
     allowTransfer: false,
+    allowCommercialUse: false,
     royaltyRequired: true,
     status: 'active',
     policyVersion: 1,
@@ -248,18 +249,24 @@ describe('Module 10 Asset Rights Controller & Auth Integration', () => {
     );
     expect(transferExecBlocked.status).toBe(403);
 
-    // Flip to allowTransfer = true, allowResale = false, royaltyRequired = false
+    // Flip permissions to allow transfer and commercial use without royalty.
     const updated = await runRoute(
       [authenticateUser, validateRequest(updatePolicySchema), controller.update],
       {
         headers: { authorization: `Bearer token-${USER_A_ID}` },
         params: { id: POLICY_A_ID },
-        body: { allowResale: false, allowTransfer: true, royaltyRequired: false },
+        body: {
+          allowResale: false,
+          allowTransfer: true,
+          allowCommercialUse: true,
+          royaltyRequired: false,
+        },
       }
     );
     expect(updated.status).toBe(200);
     expect(updated.body.policyVersion).toBe(2);
     expect(updated.body.royaltyRequired).toBe(false);
+    expect(updated.body.allowCommercialUse).toBe(true);
 
     const resaleCheckBlocked = await runRoute(
       [authenticateUser, validateRequest(checkPolicySchema), controller.check],

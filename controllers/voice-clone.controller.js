@@ -8,7 +8,8 @@ const { findClosestVoiceSubject, hasValidVoiceConsent } = require('../services/v
 const { DEFAULT_THRESHOLDS, classifyVoiceDecision } = require('../utils/voice-clone-decision.util');
 const { buildProvenanceSummary } = require('../services/source-ownership.service');
 const { handleAlertForCloneDetection } = require('../services/alert-listener.service');
-const { createPendingRoyalty } = require('../services/royalty.service');
+const { recordCommercialUsage } = require('../services/royalty.service');
+const { getCommercialRequestContext } = require('../utils/commercial-request.util');
 
 
 const MODEL_FALLBACK = {
@@ -20,6 +21,7 @@ const verifyVoiceClone = asyncHandler(async (req, res) => {
   if (!req.file) {
     return res.status(HTTP_STATUSES.BAD_REQUEST).json({ error: 'Audio file is required' });
   }
+  const commercialContext = getCommercialRequestContext(req);
 
   const requestId = crypto.randomUUID();
   const embeddingResult = await createVoiceEmbedding(req.file.buffer, req.file.originalname);
@@ -94,25 +96,39 @@ const verifyVoiceClone = asyncHandler(async (req, res) => {
     console.error('[Clone Detection] Failed to write audit log:', error.message);
   }
 
-  // Hook Module 8: Royalty Engine when commercial synthesis is allowed for an identity subject
-  const isCommercial = req.body && (req.body.isCommercial === true || req.body.isCommercial === 'true');
-  if (response.decision === 'ALLOW' && response.subjectId && isCommercial) {
-    try {
-      const royalty = await createPendingRoyalty({
+  let commercialDenied = false;
+  if (commercialContext.isCommercial) {
+    if (response.decision !== 'ALLOW' || !response.subjectId) {
+      commercialDenied = true;
+      response.commercialUse = {
+        allowed: false,
+        reason: 'Commercial use requires an ALLOW decision linked to an identity subject',
+      };
+    } else {
+      const commercialResult = await recordCommercialUsage({
         subjectId: response.subjectId,
         auditLogId: auditLogEntry ? auditLogEntry.id : null,
-        amount: req.body.royaltyAmount ? Number(req.body.royaltyAmount) : 0.05,
-        usageType: req.body.usageType || 'voice_commercial_synthesis',
-        rateFormula: req.body.rateFormula || 'standard_commercial_rate',
+        clientAppId: req.clientApp.id,
+        idempotencyKey: commercialContext.idempotencyKey,
+        usageType: 'voice_commercial_synthesis',
         actor: req.actor,
       });
-      response.royalty = {
-        id: royalty.id,
-        amount: royalty.amount,
-        status: royalty.status,
+      response.commercialUse = {
+        allowed: commercialResult.allowed,
+        reason: commercialResult.reason,
+        policyId: commercialResult.policyId,
+        royaltyRequired: commercialResult.royaltyRequired,
       };
-    } catch (royaltyError) {
-      console.error('[Royalty Engine] Failed to record royalty:', royaltyError.message);
+      if (commercialResult.royalty) {
+        response.royalty = {
+          id: commercialResult.royalty.id,
+          amount: commercialResult.royalty.amount,
+          currency: commercialResult.royalty.currency,
+          status: commercialResult.royalty.status,
+          duplicate: commercialResult.duplicate === true,
+        };
+      }
+      commercialDenied = !commercialResult.allowed;
     }
   }
 
@@ -120,7 +136,7 @@ const verifyVoiceClone = asyncHandler(async (req, res) => {
 
   await handleAlertForCloneDetection(response);
 
-  return res.status(HTTP_STATUSES.OK).json(response);
+  return res.status(commercialDenied ? HTTP_STATUSES.FORBIDDEN : HTTP_STATUSES.OK).json(response);
 });
 
 module.exports = { verifyVoiceClone };

@@ -48,6 +48,12 @@ class DuplicateEntryError extends BaseError {
     }
 }
 
+class ConflictError extends BaseError {
+    constructor(message = 'The request conflicts with the current resource state') {
+        super(message, 'ConflictError', 409);
+    }
+}
+
 class UnauthorizedError extends BaseError {
     constructor(message = 'Unauthorized access') {
         super(message, 'UnauthorizedError', 401);
@@ -91,6 +97,7 @@ module.exports = {
     AuthenticationError,
     NotFoundError,
     DuplicateEntryError,
+    ConflictError,
     UnauthorizedError,
     UserExistsError,
     InternalServerError,

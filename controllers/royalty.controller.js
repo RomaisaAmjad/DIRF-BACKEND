@@ -2,100 +2,86 @@
 
 const asyncHandler = require('../middlewares/async-handler.middleware');
 const { HTTP_STATUSES } = require('../enums/http-status.enum');
+const { User, IdentitySubject } = require('../database/models');
 const {
-  createPendingRoyalty,
-  getSubjectRoyalties,
-  getAllRoyalties,
-  updateRoyaltyStatus,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+} = require('../errors/error-classes.error');
+const {
+  listRoyalties,
+  getRoyaltyById,
+  getRoyaltyStats,
+  settleRoyalty,
 } = require('../services/royalty.service');
 
-/**
- * GET /api/royalties
- * Supports ?subjectId=... and ?status=...
- */
+async function getAuthenticatedUser(req) {
+  if (!req.actor?.id) throw new UnauthorizedError();
+  const user = await User.findByPk(req.actor.id);
+  if (!user || !user.isActive) throw new UnauthorizedError();
+  return user;
+}
+
+async function getLedgerScope(req, requestedSubjectId) {
+  const user = await getAuthenticatedUser(req);
+  if (user.role === 'admin') {
+    return { subjectId: requestedSubjectId || null, isAdmin: true };
+  }
+  if (user.role !== 'identity_subject') {
+    throw new ForbiddenError('This account cannot access the royalty ledger');
+  }
+
+  const subject = await IdentitySubject.findOne({ where: { userId: user.id } });
+  if (!subject) throw new NotFoundError('Identity subject');
+  if (requestedSubjectId && requestedSubjectId !== subject.id) {
+    throw new ForbiddenError('You can only access your own royalty records');
+  }
+  return { subjectId: subject.id, isAdmin: false };
+}
+
+async function requireAdmin(req) {
+  const user = await getAuthenticatedUser(req);
+  if (user.role !== 'admin') {
+    throw new ForbiddenError('Only an administrator can settle royalty records');
+  }
+  return user;
+}
+
 const getRoyalties = asyncHandler(async (req, res) => {
-  const { subjectId, status } = req.query;
-  let records = [];
-  try {
-    if (subjectId) {
-      records = await getSubjectRoyalties(subjectId);
-    } else {
-      records = await getAllRoyalties({ status });
-    }
-  } catch (err) {
-    console.error('Error fetching royalties:', err.message);
-    records = [];
-  }
+  const scope = await getLedgerScope(req, req.query.subjectId);
+  const result = await listRoyalties({
+    subjectId: scope.subjectId,
+    status: req.query.status,
+    page: req.query.page,
+    limit: req.query.limit,
+  });
+  return res.status(HTTP_STATUSES.OK).json(result);
+});
 
+const getStats = asyncHandler(async (req, res) => {
+  const scope = await getLedgerScope(req, req.query.subjectId);
+  const stats = await getRoyaltyStats({ subjectId: scope.subjectId });
+  return res.status(HTTP_STATUSES.OK).json(stats);
+});
+
+const getRoyalty = asyncHandler(async (req, res) => {
+  const scope = await getLedgerScope(req, req.query.subjectId);
+  const record = await getRoyaltyById(req.params.id, scope.subjectId);
+  return res.status(HTTP_STATUSES.OK).json(record);
+});
+
+const settle = asyncHandler(async (req, res) => {
+  await requireAdmin(req);
+  const result = await settleRoyalty(req.params.id, req.body.status, req.actor);
   return res.status(HTTP_STATUSES.OK).json({
-    count: records.length,
-    royalties: records,
-    records: records,
-    data: records,
+    royalty: result.record,
+    settlement: {
+      auditLogId: result.auditLogId,
+      recordedAt: result.record.settledAt,
+      actorId: result.record.settledBy,
+      paymentTransferConfirmed: false,
+    },
   });
 });
 
-/**
- * GET /api/royalties/:subjectId
- */
-const getRoyaltiesBySubject = asyncHandler(async (req, res) => {
-  const { subjectId } = req.params;
-  let records = [];
-  try {
-    records = await getSubjectRoyalties(subjectId);
-  } catch (err) {
-    console.error('Error fetching subject royalties:', err.message);
-    records = [];
-  }
-  return res.status(HTTP_STATUSES.OK).json({
-    subjectId,
-    count: records.length,
-    royalties: records,
-    records: records,
-    data: records,
-  });
-});
-
-/**
- * POST /api/royalties
- * Manually trigger or record a pending royalty
- */
-const createRoyalty = asyncHandler(async (req, res) => {
-  const { subjectId, auditLogId, amount, usageType, rateFormula } = req.body;
-  if (!subjectId) {
-    return res.status(HTTP_STATUSES.BAD_REQUEST).json({ error: 'subjectId is required' });
-  }
-
-  const record = await createPendingRoyalty({
-    subjectId,
-    auditLogId,
-    amount,
-    usageType,
-    rateFormula,
-    actor: req.actor || { type: 'system', id: 'api_request' },
-  });
-
-  return res.status(HTTP_STATUSES.CREATED).json(record);
-});
-
-/**
- * PATCH /api/royalties/:id/status
- */
-const updateStatus = asyncHandler(async (req, res) => {
-  const { id } = req.params;
-  const { status } = req.body;
-
-  if (!['pending', 'paid', 'rejected'].includes(status)) {
-    return res.status(HTTP_STATUSES.BAD_REQUEST).json({ error: "status must be 'pending', 'paid', or 'rejected'" });
-  }
-
-  const updated = await updateRoyaltyStatus(id, status, req.actor);
-  return res.status(HTTP_STATUSES.OK).json(updated);
-});
-
-module.exports = {
-  getRoyalties,
-  getRoyaltiesBySubject,
-  createRoyalty,
-  updateStatus,
-};
+module.exports = { getRoyalties, getStats, getRoyalty, settle };
