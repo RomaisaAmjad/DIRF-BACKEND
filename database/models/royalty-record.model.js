@@ -31,10 +31,27 @@ module.exports = (sequelize, DataTypes) => {
       type: DataTypes.INTEGER,
       allowNull: true,
     },
+    clientAppId: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+    isCommercial: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: true,
+    },
+    idempotencyKey: {
+      type: DataTypes.STRING,
+      allowNull: true,
+      unique: true,
+    },
     amount: {
       type: DataTypes.DECIMAL(10, 2),
       allowNull: false,
-      defaultValue: 0.00,
+    },
+    currency: {
+      type: DataTypes.STRING(3),
+      allowNull: false,
     },
     status: {
       type: DataTypes.ENUM('pending', 'paid', 'rejected'),
@@ -52,7 +69,22 @@ module.exports = (sequelize, DataTypes) => {
     rateFormula: {
       type: DataTypes.STRING,
       allowNull: false,
-      defaultValue: 'standard_commercial_rate',
+    },
+    paidAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    settledAt: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    settledBy: {
+      type: DataTypes.UUID,
+      allowNull: true,
+    },
+    settlementHash: {
+      type: DataTypes.STRING,
+      allowNull: true,
     },
   }, {
     sequelize,

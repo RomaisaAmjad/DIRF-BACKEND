@@ -2,7 +2,13 @@
 
 jest.setTimeout(30000);
 
+let mockCommercialUseEnabled = false;
+
 jest.mock('../middlewares/authenticate-client-app.middleware', () => (req, res, next) => {
+  req.clientApp = {
+    id: '00000000-0000-0000-0000-000000000001',
+    commercialUseEnabled: mockCommercialUseEnabled,
+  };
   req.actor = { type: 'client_app', id: '00000000-0000-0000-0000-000000000001' };
   next();
 });
@@ -20,6 +26,9 @@ jest.mock('../services/clone-detection-listener.service', () => ({
 jest.mock('../services/alertService', () => ({
   createAlert: jest.fn().mockResolvedValue(null),
   shouldTriggerAlert: jest.fn().mockImplementation(d => d === 'DENY' || d === 'BORDERLINE'),
+}));
+jest.mock('../services/royalty.service', () => ({
+  recordCommercialUsage: jest.fn(),
 }));
 
 jest.mock('../services/text-verification.service', () => {
@@ -43,6 +52,7 @@ const {
   saveTextProfile,
 } = require('../services/text-verification.service');
 const { extractStylometryFingerprint } = require('../services/text-stylometry.service');
+const { recordCommercialUsage } = require('../services/royalty.service');
 
 const SUBJECT_ID = '00000000-0000-0000-0000-000000000002';
 const MOCK_AUDIT_ID = '00000000-0000-0000-0000-000000000099';
@@ -57,6 +67,7 @@ const baseText = `
 
 describe('POST /api/text-verify', () => {
   beforeEach(() => {
+    mockCommercialUseEnabled = false;
     jest.clearAllMocks();
     createAuditLog.mockResolvedValue({ id: MOCK_AUDIT_ID });
     handleCloneDetectionResult.mockResolvedValue({});
@@ -64,6 +75,12 @@ describe('POST /api/text-verify', () => {
     hasValidTextConsent.mockResolvedValue(true);
     getTextProfile.mockResolvedValue(extractStylometryFingerprint(baseText));
     saveTextProfile.mockImplementation(async (id, profile) => profile);
+    recordCommercialUsage.mockResolvedValue({
+      allowed: true,
+      policyId: '00000000-0000-0000-0000-000000000003',
+      royaltyRequired: false,
+      royalty: null,
+    });
   });
 
   it('returns 400 when subjectId is missing or empty', async () => {
@@ -105,8 +122,33 @@ describe('POST /api/text-verify', () => {
     expect(res.body.confidence).toBe(res.body.similarity);
     expect(createAuditLog).toHaveBeenCalledTimes(1);
     expect(handleCloneDetectionResult).toHaveBeenCalledTimes(1);
+    expect(recordCommercialUsage).not.toHaveBeenCalled();
+    expect(recordCommercialUsage).not.toHaveBeenCalled();
     // Routine ALLOW should NOT create an alert
     expect(AlertService.createAlert).not.toHaveBeenCalled();
+  });
+
+  it('does not trust a client commercial flag when the app is not enabled', async () => {
+    const res = await request(app)
+      .post('/api/text-verify')
+      .send({ subjectId: SUBJECT_ID, text: baseText, isCommercial: true });
+
+    expect(res.status).toBe(403);
+    expect(recordCommercialUsage).not.toHaveBeenCalled();
+  });
+
+  it('blocks commercial text until its subject can be resolved by the backend', async () => {
+    mockCommercialUseEnabled = true;
+
+    const res = await request(app)
+      .post('/api/text-verify')
+      .set('Idempotency-Key', 'text-event-test-00001')
+      .send({ subjectId: SUBJECT_ID, text: baseText, isCommercial: false });
+
+    expect(res.status).toBe(403);
+    expect(res.body.error).toMatch(/trusted backend-resolved subject/i);
+    expect(getTextProfile).not.toHaveBeenCalled();
+    expect(recordCommercialUsage).not.toHaveBeenCalled();
   });
 
   it('returns DENY and triggers CRITICAL alert when text matches but consent is revoked/missing', async () => {

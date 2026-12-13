@@ -11,6 +11,7 @@ module.exports = async function authenticateClientApp(req, res, next) {
       || !(await comparePassword(apiSecret, application.apiSecretHash))) {
       return res.status(401).json({ error: 'Unauthorized' });
     }
+    req.clientApp = application;
     req.actor = { type: 'client_app', id: application.id };
     next();
   } catch {
