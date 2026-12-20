@@ -12,7 +12,7 @@ const { ConsentRecord, IdentitySubject } = require('../database/models');
 const { ForbiddenError } = require('../errors/error-classes.error');
 
 async function assertConsentOwnership(req, consentId) {
-  if (req.actor?.type !== 'identity_subject') return;
+  if (req.actor?.type !== 'identity_subject') return null;
 
   const [subject, record] = await Promise.all([
     IdentitySubject.findOne({ where: { userId: req.actor.id } }),
@@ -21,6 +21,7 @@ async function assertConsentOwnership(req, consentId) {
   if (!subject || !record || record.subjectId !== subject.id) {
     throw new ForbiddenError('You can only manage your own consent record');
   }
+  return record;
 }
 
 /**
@@ -94,8 +95,8 @@ const updateVoice = asyncHandler(async (req, res) => {
  * Update the permission flags on an existing consent record.
  */
 const update = asyncHandler(async (req, res) => {
-  await assertConsentOwnership(req, req.params.id);
-  const record = await updateConsent(req.params.id, req.body, req.actor);
+  const existingRecord = await assertConsentOwnership(req, req.params.id);
+  const record = await updateConsent(req.params.id, req.body, req.actor, { existingRecord });
   if (!record) {
     return res.status(HTTP_STATUSES.NOT_FOUND).json({ error: 'Consent record not found' });
   }
@@ -107,8 +108,8 @@ const update = asyncHandler(async (req, res) => {
  * Revoke an existing consent record.
  */
 const revoke = asyncHandler(async (req, res) => {
-  await assertConsentOwnership(req, req.params.id);
-  const record = await revokeConsent(req.params.id, req.actor);
+  const existingRecord = await assertConsentOwnership(req, req.params.id);
+  const record = await revokeConsent(req.params.id, req.actor, { existingRecord });
   if (!record) {
     return res.status(HTTP_STATUSES.NOT_FOUND).json({ error: 'Consent record not found' });
   }

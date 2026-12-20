@@ -11,7 +11,13 @@ const {
  * Create a C2PA-aligned source ownership tag.
  */
 const create = asyncHandler(async (req, res) => {
-  const tag = await createSourceOwnershipTag(req.body, req.actor);
+  const tag = await createSourceOwnershipTag(
+    {
+      ...req.body,
+      ownerId: req.actor.id,
+    },
+    req.actor,
+  );
   return res.status(HTTP_STATUSES.CREATED).json(tag);
 });
 
@@ -20,7 +26,7 @@ const create = asyncHandler(async (req, res) => {
  * Fetch the latest ownership chain for a subject.
  */
 const getChain = asyncHandler(async (req, res) => {
-  const chain = await getOwnershipChainForSubject(req.params.subjectId);
+  const chain = await getOwnershipChainForSubject(req.params.subjectId, req.actor);
   return res.status(HTTP_STATUSES.OK).json(chain);
 });
 
