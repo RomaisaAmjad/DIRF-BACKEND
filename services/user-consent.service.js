@@ -234,8 +234,8 @@ async function updateVoiceprint({ audioBuffer, filename, consentId = null }, act
  * Update the permission flags on an existing consent record.
  * Re-signs the consent JWT to reflect the new permissions.
  */
-async function updateConsent(id, values, actor = {}) {
-  const record = await ConsentRecord.findByPk(id);
+async function updateConsent(id, values, actor = {}, options = {}) {
+  const record = options.existingRecord || await ConsentRecord.findByPk(id);
   if (!record) return null;
 
   const updatedPermissions = {
@@ -302,8 +302,8 @@ async function updateConsent(id, values, actor = {}) {
  * Revoke an existing consent record.
  * Sets status to 'revoked' and records the revocation timestamp.
  */
-async function revokeConsent(id, actor = {}) {
-  const record = await ConsentRecord.findByPk(id);
+async function revokeConsent(id, actor = {}, options = {}) {
+  const record = options.existingRecord || await ConsentRecord.findByPk(id);
   if (!record) return null;
 
   await record.update(

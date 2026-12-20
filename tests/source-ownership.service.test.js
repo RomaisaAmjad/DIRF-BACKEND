@@ -7,6 +7,9 @@ jest.mock('../database/models', () => ({
   IdentitySubject: {
     findByPk: jest.fn(),
   },
+  ConsentRecord: {
+    findByPk: jest.fn(),
+  },
   sequelize: {
     transaction: jest.fn(async (callback) => callback({
       LOCK: { UPDATE: 'UPDATE' },
@@ -18,8 +21,10 @@ jest.mock('../services/audit-log.service', () => ({
   createAuditLog: jest.fn(),
 }));
 
-const { SourceOwnershipTag, IdentitySubject, sequelize } = require('../database/models');
+const { SourceOwnershipTag, IdentitySubject, ConsentRecord, sequelize } = require('../database/models');
+const { ForbiddenError } = require('../errors/error-classes.error');
 const { createAuditLog } = require('../services/audit-log.service');
+const sourceOwnershipController = require('../controllers/source-ownership.controller');
 const {
   createSourceOwnershipTag,
   redactSourceOwnershipTag,
@@ -47,20 +52,23 @@ describe('source ownership service', () => {
     const transaction = { LOCK: { UPDATE: 'UPDATE' } };
     sequelize.transaction.mockImplementationOnce(async (callback) => callback(transaction));
 
-    const tag = { id: 'tag-id', ...tagValues };
+    const tag = { id: 'tag-id', ...tagValues, ownerId: actor.id };
     const subject = {
+      id: tagValues.subjectId,
+      userId: actor.id,
       dataCapturedAt: new Date('2026-09-03T12:00:00.000Z'),
       update: jest.fn(),
     };
 
-    SourceOwnershipTag.create.mockResolvedValueOnce(tag);
     IdentitySubject.findByPk.mockResolvedValueOnce(subject);
+    SourceOwnershipTag.findOne.mockResolvedValueOnce(null);
+    SourceOwnershipTag.create.mockResolvedValueOnce(tag);
     createAuditLog.mockResolvedValueOnce({});
 
     await createSourceOwnershipTag(tagValues, actor);
 
     expect(SourceOwnershipTag.create).toHaveBeenCalledWith(
-      { ...tagValues, status: 'active' },
+      { ...tagValues, ownerId: actor.id, status: 'active' },
       { transaction }
     );
     expect(IdentitySubject.findByPk).toHaveBeenCalledWith(tagValues.subjectId, {
@@ -78,14 +86,17 @@ describe('source ownership service', () => {
   });
 
   it('creating a tag with an older capturedAt does not overwrite a newer existing value', async () => {
-    const tag = { id: 'tag-id', ...tagValues };
+    const tag = { id: 'tag-id', ...tagValues, ownerId: actor.id };
     const subject = {
+      id: tagValues.subjectId,
+      userId: actor.id,
       dataCapturedAt: new Date('2026-09-05T12:00:00.000Z'),
       update: jest.fn(),
     };
 
-    SourceOwnershipTag.create.mockResolvedValueOnce(tag);
     IdentitySubject.findByPk.mockResolvedValueOnce(subject);
+    SourceOwnershipTag.findOne.mockResolvedValueOnce(null);
+    SourceOwnershipTag.create.mockResolvedValueOnce(tag);
     createAuditLog.mockResolvedValueOnce({});
 
     await createSourceOwnershipTag(tagValues, actor);
@@ -96,6 +107,7 @@ describe('source ownership service', () => {
   it('redacting a tag does not touch IdentitySubject.dataCapturedAt', async () => {
     const tag = {
       id: 'tag-id',
+      subjectId: 'subject-id',
       redactedFields: ['ownerOrg'],
       status: 'redacted',
       update: jest.fn(async function update(values) {
@@ -103,8 +115,14 @@ describe('source ownership service', () => {
         return this;
       }),
     };
+    const subject = {
+      id: 'subject-id',
+      userId: actor.id,
+      update: jest.fn(),
+    };
 
     SourceOwnershipTag.findByPk.mockResolvedValueOnce(tag);
+    IdentitySubject.findByPk.mockResolvedValueOnce(subject);
     createAuditLog.mockResolvedValueOnce({});
 
     await redactSourceOwnershipTag(tag.id, ['ownerOrg'], actor);
@@ -113,7 +131,7 @@ describe('source ownership service', () => {
       redactedFields: ['ownerOrg'],
       status: 'redacted',
     });
-    expect(IdentitySubject.findByPk).not.toHaveBeenCalled();
+    expect(subject.update).not.toHaveBeenCalled();
     expect(sequelize.transaction).not.toHaveBeenCalled();
   });
 
@@ -263,6 +281,168 @@ describe('source ownership service', () => {
       expect(result).not.toHaveProperty('ownerDisplayName');
       expect(result).not.toHaveProperty('ownerOrg');
       expect(result).not.toHaveProperty('capturedAt');
+    });
+  });
+
+  describe('authorization and duplicate protection', () => {
+    function runController(handler, req) {
+      return new Promise((resolve) => {
+        const res = {
+          statusCode: 200,
+          body: null,
+          status(code) {
+            this.statusCode = code;
+            return this;
+          },
+          json(payload) {
+            this.body = payload;
+            resolve({ res: this, nextErr: null });
+            return this;
+          },
+        };
+        const next = jest.fn((err) => {
+          resolve({ res, nextErr: err });
+        });
+        handler(req, res, next);
+      });
+    }
+
+    it('allows user to register a tag for their own subject and ignores forged ownerId', async () => {
+      const ownSubject = {
+        id: tagValues.subjectId,
+        userId: actor.id,
+        dataCapturedAt: null,
+        update: jest.fn(),
+      };
+      const createdTag = {
+        id: 'tag-created',
+        ...tagValues,
+        ownerId: actor.id,
+        status: 'active',
+      };
+
+      IdentitySubject.findByPk.mockResolvedValueOnce(ownSubject);
+      SourceOwnershipTag.findOne.mockResolvedValueOnce(null);
+      SourceOwnershipTag.create.mockResolvedValueOnce(createdTag);
+      createAuditLog.mockResolvedValueOnce({});
+
+      const req = {
+        actor,
+        body: {
+          ...tagValues,
+          ownerId: 'forged-other-user-id',
+        },
+      };
+
+      const { res, nextErr } = await runController(sourceOwnershipController.create, req);
+
+      expect(nextErr).toBeNull();
+      expect(res.statusCode).toBe(201);
+      expect(SourceOwnershipTag.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          subjectId: tagValues.subjectId,
+          ownerId: actor.id,
+          status: 'active',
+        }),
+        expect.any(Object),
+      );
+      expect(res.body.ownerId).toBe(actor.id);
+    });
+
+    it('rejects registering a tag for another user subject with 403', async () => {
+      IdentitySubject.findByPk.mockResolvedValueOnce({
+        id: 'other-subject-id',
+        userId: 'other-user-id',
+      });
+
+      await expect(
+        createSourceOwnershipTag({ ...tagValues, subjectId: 'other-subject-id' }, actor),
+      ).rejects.toThrow(ForbiddenError);
+      expect(SourceOwnershipTag.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects when consentRecordId belongs to another subject', async () => {
+      IdentitySubject.findByPk.mockResolvedValueOnce({
+        id: tagValues.subjectId,
+        userId: actor.id,
+      });
+      ConsentRecord.findByPk.mockResolvedValueOnce({
+        id: 'consent-other',
+        subjectId: 'different-subject-id',
+      });
+
+      await expect(
+        createSourceOwnershipTag({ ...tagValues, consentRecordId: 'consent-other' }, actor),
+      ).rejects.toThrow(ForbiddenError);
+      expect(SourceOwnershipTag.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects when parentTagId belongs to another subject', async () => {
+      IdentitySubject.findByPk.mockResolvedValueOnce({
+        id: tagValues.subjectId,
+        userId: actor.id,
+      });
+      SourceOwnershipTag.findByPk.mockResolvedValueOnce({
+        id: 'parent-other',
+        subjectId: 'different-subject-id',
+      });
+
+      await expect(
+        createSourceOwnershipTag({ ...tagValues, parentTagId: 'parent-other' }, actor),
+      ).rejects.toThrow(ForbiddenError);
+      expect(SourceOwnershipTag.create).not.toHaveBeenCalled();
+    });
+
+    it('returns existing active tag on accidental duplicate submission without creating a second row', async () => {
+      const existingTag = { id: 'existing-tag', ...tagValues, ownerId: actor.id, status: 'active' };
+      IdentitySubject.findByPk.mockResolvedValueOnce({
+        id: tagValues.subjectId,
+        userId: actor.id,
+      });
+      SourceOwnershipTag.findOne.mockResolvedValueOnce(existingTag);
+
+      const result = await createSourceOwnershipTag(tagValues, actor);
+
+      expect(result).toBe(existingTag);
+      expect(SourceOwnershipTag.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects reading another user subject tags with 403', async () => {
+      IdentitySubject.findByPk.mockResolvedValueOnce({
+        id: 'other-subject-id',
+        userId: 'other-user-id',
+      });
+
+      const req = { actor, params: { subjectId: 'other-subject-id' } };
+      const { nextErr } = await runController(sourceOwnershipController.getChain, req);
+
+      expect(nextErr).toBeInstanceOf(ForbiddenError);
+      expect(nextErr.statusCode).toBe(403);
+      expect(SourceOwnershipTag.findOne).not.toHaveBeenCalled();
+    });
+
+    it('rejects redacting another user tag with 403', async () => {
+      const otherTag = {
+        id: 'other-tag-id',
+        subjectId: 'other-subject-id',
+        update: jest.fn(),
+      };
+      SourceOwnershipTag.findByPk.mockResolvedValueOnce(otherTag);
+      IdentitySubject.findByPk.mockResolvedValueOnce({
+        id: 'other-subject-id',
+        userId: 'other-user-id',
+      });
+
+      const req = {
+        actor,
+        params: { id: 'other-tag-id' },
+        body: { fields: ['ownerOrg'] },
+      };
+      const { nextErr } = await runController(sourceOwnershipController.redact, req);
+
+      expect(nextErr).toBeInstanceOf(ForbiddenError);
+      expect(nextErr.statusCode).toBe(403);
+      expect(otherTag.update).not.toHaveBeenCalled();
     });
   });
 });
