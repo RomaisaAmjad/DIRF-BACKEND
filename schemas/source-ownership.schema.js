@@ -4,7 +4,7 @@ const sourceTypes = ['original_capture', 'derived', 'licensed', 'synthetic'];
 
 const createSourceOwnershipTagSchema = Joi.object({
   subjectId: Joi.string().uuid().required(),
-  ownerId: Joi.string().uuid().required(),
+  ownerId: Joi.string().uuid().optional(),
   ownerDisplayName: Joi.string().trim().required(),
   ownerOrg: Joi.string().trim().allow(null, '').optional(),
   sourceType: Joi.string().valid(...sourceTypes).required(),

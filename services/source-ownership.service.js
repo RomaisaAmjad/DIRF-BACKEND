@@ -1,17 +1,58 @@
-const { SourceOwnershipTag, IdentitySubject, sequelize } = require('../database/models');
+const { SourceOwnershipTag, IdentitySubject, ConsentRecord, sequelize } = require('../database/models');
+const { ForbiddenError, NotFoundError } = require('../errors/error-classes.error');
 const { createAuditLog } = require('./audit-log.service');
+
+async function assertSubjectOwnership(subjectId, actor, transaction) {
+  const subject = await IdentitySubject.findByPk(subjectId, transaction
+    ? { transaction, lock: transaction.LOCK.UPDATE }
+    : undefined);
+  if (!subject) {
+    throw new NotFoundError('Identity subject');
+  }
+  if (!actor?.id || !subject.userId || subject.userId !== actor.id) {
+    throw new ForbiddenError('You are not authorized to access source ownership for this identity subject');
+  }
+  return subject;
+}
 
 async function createSourceOwnershipTag(values, actor) {
   return sequelize.transaction(async (transaction) => {
+    const subject = await assertSubjectOwnership(values.subjectId, actor, transaction);
+
+    if (values.consentRecordId) {
+      const consentRecord = await ConsentRecord.findByPk(values.consentRecordId, { transaction });
+      if (!consentRecord || consentRecord.subjectId !== values.subjectId) {
+        throw new ForbiddenError('Consent record does not belong to the specified identity subject');
+      }
+    }
+
+    if (values.parentTagId) {
+      const parentTag = await SourceOwnershipTag.findByPk(values.parentTagId, { transaction });
+      if (!parentTag || parentTag.subjectId !== values.subjectId) {
+        throw new ForbiddenError('Parent ownership tag does not belong to the specified identity subject');
+      }
+    }
+
+    const existingDuplicate = await SourceOwnershipTag.findOne({
+      where: {
+        subjectId: values.subjectId,
+        contentHash: values.contentHash,
+        sourceType: values.sourceType,
+        capturedAt: values.capturedAt,
+        parentTagId: values.parentTagId ?? null,
+        status: 'active',
+      },
+      transaction,
+    });
+    if (existingDuplicate) {
+      return existingDuplicate;
+    }
+
     const tag = await SourceOwnershipTag.create({
       ...values,
+      ownerId: actor.id,
       status: 'active',
     }, { transaction });
-
-    const subject = await IdentitySubject.findByPk(values.subjectId, {
-      transaction,
-      lock: transaction.LOCK.UPDATE,
-    });
 
     const capturedAt = new Date(tag.capturedAt);
     const currentDataCapturedAt = subject?.dataCapturedAt
@@ -48,6 +89,8 @@ async function redactSourceOwnershipTag(id, fields, actor) {
   const tag = await SourceOwnershipTag.findByPk(id);
   if (!tag) return null;
 
+  await assertSubjectOwnership(tag.subjectId, actor);
+
   await tag.update({
     redactedFields: fields,
     status: 'redacted',
@@ -70,7 +113,11 @@ async function redactSourceOwnershipTag(id, fields, actor) {
 
 const MAX_CHAIN_DEPTH = 50;
 
-async function getOwnershipChainForSubject(subjectId) {
+async function getOwnershipChainForSubject(subjectId, actor = null) {
+  if (actor) {
+    await assertSubjectOwnership(subjectId, actor);
+  }
+
   const latestTag = await SourceOwnershipTag.findOne({
     where: { subjectId },
     order: [['capturedAt', 'DESC'], ['createdAt', 'DESC']],
