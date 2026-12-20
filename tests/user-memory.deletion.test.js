@@ -259,6 +259,7 @@ describe('Module 6: Deletion Request End-to-End Integration (Real Database)', ()
     const royalty = await db.RoyaltyRecord.create({
       subjectId: target.subject.id,
       amount: 12.50,
+      currency: 'USD',
       status: 'pending',
       usageType: 'voice_commercial_synthesis',
       rateFormula: 'standard_commercial_rate',

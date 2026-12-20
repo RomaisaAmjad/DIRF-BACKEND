@@ -16,16 +16,20 @@ function getCommercialRequestContext(req) {
     throw new ForbiddenError('This client application is not enabled for commercial use');
   }
 
-  if (!requestedCommercial) return { isCommercial: false, idempotencyKey: null };
-
-  const idempotencyKey = req.get
+  const rawIdempotencyKey = req.get
     ? req.get('Idempotency-Key')
     : req.headers?.['idempotency-key'];
-  if (typeof idempotencyKey !== 'string' || !idempotencyKey.trim() || idempotencyKey.length > 255) {
+  const hasIdempotencyKey = typeof rawIdempotencyKey === 'string' && rawIdempotencyKey.trim().length > 0;
+
+  if (!requestedCommercial && !(appHasCommercialCapability && hasIdempotencyKey)) {
+    return { isCommercial: false, idempotencyKey: null };
+  }
+
+  if (typeof rawIdempotencyKey !== 'string' || !rawIdempotencyKey.trim() || rawIdempotencyKey.length > 255) {
     throw new ValidationError('A valid Idempotency-Key header is required for commercial usage');
   }
 
-  return { isCommercial: true, idempotencyKey: idempotencyKey.trim() };
+  return { isCommercial: true, idempotencyKey: rawIdempotencyKey.trim() };
 }
 
 module.exports = { getCommercialRequestContext };
