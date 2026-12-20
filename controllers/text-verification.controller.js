@@ -18,6 +18,7 @@ const {
   hasValidTextConsent,
   classifyTextDecision,
 } = require('../services/text-verification.service');
+const { getCommercialRequestContext } = require('../utils/commercial-request.util');
 
 const MODEL_INFO = Object.freeze({
   name: 'text-stylometry-engine',
@@ -29,7 +30,7 @@ const MODEL_INFO = Object.freeze({
  * POST /api/text-verify
  */
 const verifyText = asyncHandler(async (req, res) => {
-  const { subjectId, text, isCommercial } = req.body || {};
+  const { subjectId, text } = req.body || {};
 
   // Input validation
   if (!subjectId || typeof subjectId !== 'string' || !subjectId.trim()) {
@@ -44,6 +45,13 @@ const verifyText = asyncHandler(async (req, res) => {
     });
   }
 
+  const commercialContext = getCommercialRequestContext(req);
+  const isCommercial = commercialContext.isCommercial;
+  if (isCommercial) {
+    return res.status(HTTP_STATUSES.FORBIDDEN).json({
+      error: 'Commercial text use is disabled until text verification provides a trusted backend-resolved subject',
+    });
+  }
   const requestId = crypto.randomUUID();
   const processedAt = new Date().toISOString();
 

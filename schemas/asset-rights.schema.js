@@ -9,6 +9,7 @@ const createPolicySchema = Joi.object({
   subjectId: Joi.string().uuid().required(),
   allowResale: Joi.boolean().default(false),
   allowTransfer: Joi.boolean().default(false),
+  allowCommercialUse: Joi.boolean().default(false),
   royaltyRequired: Joi.boolean().default(true),
   notes: Joi.string().max(1000).optional(),
   metadata: Joi.object().optional(),
@@ -21,6 +22,7 @@ const createPolicySchema = Joi.object({
 const updatePolicySchema = Joi.object({
   allowResale: Joi.boolean(),
   allowTransfer: Joi.boolean(),
+  allowCommercialUse: Joi.boolean(),
   royaltyRequired: Joi.boolean(),
   notes: Joi.string().max(1000),
 }).min(1);

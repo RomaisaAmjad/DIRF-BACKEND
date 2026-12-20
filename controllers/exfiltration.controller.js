@@ -11,6 +11,9 @@ const {
 } = require('../services/exfiltration-detector.service');
 
 function assertStaffActor(req) {
+  if (req.actor && req.actor.type === 'identity_subject') {
+    throw new ForbiddenError('Staff or administrator privileges are required for this action');
+  }
   const enforceStaff = process.env.NODE_ENV === 'production' || process.env.ENFORCE_STAFF_ROLE === 'true';
   if (enforceStaff && (!req.actor || req.actor.type !== 'staff')) {
     throw new ForbiddenError('Staff or administrator privileges are required for this action');
@@ -18,6 +21,7 @@ function assertStaffActor(req) {
 }
 
 const getThreats = asyncHandler(async (req, res) => {
+  assertStaffActor(req);
   const result = await listThreats(req.query);
   res.status(HTTP_STATUSES.OK).json({
     count: result.threats.length,
@@ -26,6 +30,7 @@ const getThreats = asyncHandler(async (req, res) => {
 });
 
 const getThreat = asyncHandler(async (req, res) => {
+  assertStaffActor(req);
   const incident = await getThreatById(req.params.id);
   res.status(HTTP_STATUSES.OK).json({ incident });
 });

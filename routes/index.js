@@ -17,6 +17,7 @@ const behavioralMemoryRoutes = require('./behavioral-memory.route');
 const alertRoutes = require('./alertRoutes');
 // Module 8: Royalty Engine
 const royaltyRoutes = require('./royalty.route');
+const clientApplicationRoutes = require('./client-application.route');
 // Text Verification
 const textVerificationRoutes = require('./text-verification.route');
 // Module 13: Exfiltration Detection & Active Defense
@@ -44,6 +45,7 @@ router.use('/behavioral-memory', behavioralMemoryRoutes);
 router.use('/alerts', alertRoutes);
 // Module 8: Royalty Engine
 router.use('/royalties', royaltyRoutes);
+router.use('/client-applications', clientApplicationRoutes);
 // Text Verification
 router.use('/text-verify', textVerificationRoutes);
 // Module 13: Exfiltration Detection & Active Defense
@@ -94,6 +96,7 @@ router.get('/', (req, res) => {
       behavioralMemory: '/api/behavioral-memory',
       userMemory: '/api/user-memory/me',
       royalties: '/api/royalties',
+      clientApplications: '/api/client-applications',
       exfiltration: '/api/exfiltration',
       health: '/api/health',
       liveness: '/api/health/live',

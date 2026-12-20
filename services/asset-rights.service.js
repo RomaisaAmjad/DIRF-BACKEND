@@ -22,6 +22,7 @@ async function createPolicy(values, actor) {
       subjectId: record.subjectId,
       allowResale: record.allowResale,
       allowTransfer: record.allowTransfer,
+      allowCommercialUse: record.allowCommercialUse,
       royaltyRequired: record.royaltyRequired,
     },
   });
@@ -51,6 +52,7 @@ async function updatePolicy(id, values, actor) {
   const updatedFields = {
     allowResale: values.allowResale !== undefined ? values.allowResale : record.allowResale,
     allowTransfer: values.allowTransfer !== undefined ? values.allowTransfer : record.allowTransfer,
+    allowCommercialUse: values.allowCommercialUse !== undefined ? values.allowCommercialUse : record.allowCommercialUse,
     royaltyRequired: values.royaltyRequired !== undefined ? values.royaltyRequired : record.royaltyRequired,
     notes: values.notes !== undefined ? values.notes : record.notes,
     policyVersion: record.policyVersion + 1,

@@ -2,23 +2,29 @@
 
 const express = require('express');
 const router = express.Router();
+const authenticateUser = require('../middlewares/authenticate-user.middleware');
+const validateRequest = require('../middlewares/validate-request.middleware');
+const {
+  listRoyaltiesSchema,
+  royaltyIdParamSchema,
+  settleRoyaltySchema,
+} = require('../schemas/royalty.schema');
 const {
   getRoyalties,
-  getRoyaltiesBySubject,
-  createRoyalty,
-  updateStatus,
+  getStats,
+  getRoyalty,
+  settle,
 } = require('../controllers/royalty.controller');
 
-// GET /api/royalties (supports ?subjectId=... and ?status=...)
-router.get('/', getRoyalties);
-
-// POST /api/royalties
-router.post('/', createRoyalty);
-
-// GET /api/royalties/:subjectId
-router.get('/:subjectId', getRoyaltiesBySubject);
-
-// PATCH /api/royalties/:id/status
-router.patch('/:id/status', updateStatus);
+router.get('/stats', authenticateUser, validateRequest(listRoyaltiesSchema, 'query'), getStats);
+router.get('/', authenticateUser, validateRequest(listRoyaltiesSchema, 'query'), getRoyalties);
+router.get('/:id', authenticateUser, validateRequest(royaltyIdParamSchema, 'params'), getRoyalty);
+router.patch(
+  '/:id/settle',
+  authenticateUser,
+  validateRequest(royaltyIdParamSchema, 'params'),
+  validateRequest(settleRoyaltySchema),
+  settle
+);
 
 module.exports = router;

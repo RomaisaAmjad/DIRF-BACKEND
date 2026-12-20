@@ -19,6 +19,7 @@ module.exports = (sequelize, DataTypes) => {
     // --- Permission flags (individual boolean toggles) ---
     allowResale: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     allowTransfer: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
+    allowCommercialUse: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: false },
     royaltyRequired: { type: DataTypes.BOOLEAN, allowNull: false, defaultValue: true },
     // --- Status: 'active' | 'revoked', default 'active' ---
     status: {
