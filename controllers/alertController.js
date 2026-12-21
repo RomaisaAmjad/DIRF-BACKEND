@@ -4,11 +4,11 @@ const { HTTP_STATUSES } = require('../enums/http-status.enum');
 
 class AlertController {
   static async getAlerts(req, res) {
-    const userId = req.actor?.id || req.user?.id || req.query.userId || req.body?.userId;
+    const userId = req.actor?.id;
     if (!userId) {
-      return res.status(HTTP_STATUSES.BAD_REQUEST).json({
+      return res.status(HTTP_STATUSES.UNAUTHORIZED).json({
         success: false,
-        error: 'User ID is required',
+        error: 'Unauthorized',
       });
     }
 
@@ -17,11 +17,11 @@ class AlertController {
   }
 
   static async getUnreadAlerts(req, res) {
-    const userId = req.actor?.id || req.user?.id || req.query.userId || req.body?.userId;
+    const userId = req.actor?.id;
     if (!userId) {
-      return res.status(HTTP_STATUSES.BAD_REQUEST).json({
+      return res.status(HTTP_STATUSES.UNAUTHORIZED).json({
         success: false,
-        error: 'User ID is required',
+        error: 'Unauthorized',
       });
     }
 
@@ -62,6 +62,14 @@ class AlertController {
   }
 
   static async markAsRead(req, res) {
+    const actorUserId = req.actor?.id;
+    if (!actorUserId) {
+      return res.status(HTTP_STATUSES.UNAUTHORIZED).json({
+        success: false,
+        error: 'Unauthorized',
+      });
+    }
+
     const alertId = req.params.alertId || req.params.id;
     if (!alertId) {
       return res.status(HTTP_STATUSES.BAD_REQUEST).json({
@@ -70,16 +78,16 @@ class AlertController {
       });
     }
 
-    const alert = await AlertService.markAsRead(alertId);
+    const alert = await AlertService.markAsRead(alertId, actorUserId);
     return res.json({ success: true, message: 'Alert marked as read', data: alert });
   }
 
   static async getAlertStats(req, res) {
-    const userId = req.actor?.id || req.user?.id || req.query.userId || req.body?.userId;
+    const userId = req.actor?.id;
     if (!userId) {
-      return res.status(HTTP_STATUSES.BAD_REQUEST).json({
+      return res.status(HTTP_STATUSES.UNAUTHORIZED).json({
         success: false,
-        error: 'User ID is required',
+        error: 'Unauthorized',
       });
     }
 
