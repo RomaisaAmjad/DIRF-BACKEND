@@ -4,13 +4,13 @@ const asyncHandler = require('../middlewares/async-handler.middleware');
 const { HTTP_STATUSES } = require('../enums/http-status.enum');
 const { getDriftHistory } = require('../services/behavioral-memory.service');
 const { IdentitySubject } = require('../database/models');
+const { isValidUuid } = require('../utils/consent-scope.util');
 
 /**
  * GET /api/behavioral-memory/:subjectId/drift-history
  *
- * Returns the computed drift history for a single identity subject,
- * newest entry first. Each entry includes the drift score, level,
- * rolling baseline, and the raw snapshot data that triggered it.
+ * Returns the computed drift history for a single identity subject owned by
+ * the authenticated user, newest entry first.
  *
  * Query parameters:
  *   page      (integer, default 1)       — which page of results
@@ -18,18 +18,34 @@ const { IdentitySubject } = require('../database/models');
  *   driftLevel (string, optional)        — filter: stable|moderate|high|baseline
  */
 const getDriftHistoryForSubject = asyncHandler(async (req, res) => {
-  const { subjectId } = req.params;
+  const actorUserId = req.actor?.id;
+  if (!actorUserId) {
+    return res.status(HTTP_STATUSES.UNAUTHORIZED).json({
+      error: 'Unauthorized',
+    });
+  }
 
-  // ── Validate that the subjectId exists ─────────────────────────
-  // This gives a clear 404 instead of an empty result, which is easier
-  // to debug and is more semantically correct.
+  const { subjectId } = req.params;
+  if (!isValidUuid(subjectId)) {
+    return res.status(HTTP_STATUSES.BAD_REQUEST).json({
+      error: 'subjectId must be a valid UUID',
+    });
+  }
+
+  // ── Validate subject existence & ownership ─────────────────────
   const subject = await IdentitySubject.findByPk(subjectId, {
-    attributes: ['id', 'externalRef', 'displayName'],
+    attributes: ['id', 'userId', 'externalRef', 'displayName'],
   });
 
   if (!subject) {
     return res.status(HTTP_STATUSES.NOT_FOUND).json({
       error: `No identity subject found with id: ${subjectId}`,
+    });
+  }
+
+  if (subject.userId !== actorUserId) {
+    return res.status(HTTP_STATUSES.FORBIDDEN).json({
+      error: 'You can only access behavioral memory for your own subject',
     });
   }
 
